@@ -1,0 +1,636 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T06:15:28.307Z",
+  "title": "Design System: Games Hub Desktop",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "主操作紫",
+        "canonical": "#6152db",
+        "tonalRamp": [
+          "#090720",
+          "#1f1950",
+          "#382c8a",
+          "#5648c4",
+          "#756bf6",
+          "#9b9bfc",
+          "#c2c5fd",
+          "#ebedff"
+        ]
+      },
+      "launch": {
+        "role": "primary",
+        "displayName": "启动紫",
+        "canonical": "#6453e7",
+        "tonalRamp": [
+          "#090621",
+          "#1f1853",
+          "#382a8f",
+          "#5545ca",
+          "#7568fd",
+          "#9a9cfc",
+          "#c2c5fd",
+          "#ebedff"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "悬停紫",
+        "canonical": "#695ae4",
+        "tonalRamp": [
+          "#090720",
+          "#201950",
+          "#392c8a",
+          "#5748c4",
+          "#776af6",
+          "#9c9bfc",
+          "#c2c5fd",
+          "#ecedff"
+        ]
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "键盘焦点紫",
+        "canonical": "#5845c8",
+        "tonalRamp": [
+          "#09071f",
+          "#201a4f",
+          "#3a2d87",
+          "#5849c0",
+          "#786bf1",
+          "#9c9afd",
+          "#c3c4fe",
+          "#ecedfe"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "反白文字",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#606060",
+          "#838383",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "favorite": {
+        "role": "secondary",
+        "displayName": "收藏金",
+        "canonical": "#ffce58",
+        "tonalRamp": [
+          "#110a00",
+          "#2f2202",
+          "#513c03",
+          "#795c08",
+          "#a37d13",
+          "#cba13b",
+          "#e2c88e",
+          "#f7eed8"
+        ]
+      },
+      "dark-rail": {
+        "role": "neutral",
+        "displayName": "深色 · 服务器栏",
+        "canonical": "#101117",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#232427",
+          "#3e3f45",
+          "#5f6067",
+          "#81838b",
+          "#a6a7af",
+          "#c9cacf",
+          "#eeeef0"
+        ]
+      },
+      "dark-side": {
+        "role": "neutral",
+        "displayName": "深色 · 频道栏与成员栏",
+        "canonical": "#191b24",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232428",
+          "#3d3f47",
+          "#5d606a",
+          "#80838e",
+          "#a5a7b2",
+          "#c8cad1",
+          "#eeeef1"
+        ]
+      },
+      "dark-bg": {
+        "role": "neutral",
+        "displayName": "深色 · 主画布",
+        "canonical": "#20232e",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#222429",
+          "#3d3f48",
+          "#5c606c",
+          "#7f8390",
+          "#a4a7b4",
+          "#c8cad2",
+          "#edeef1"
+        ]
+      },
+      "dark-raised": {
+        "role": "neutral",
+        "displayName": "深色 · 控件底色",
+        "canonical": "#2a2e3b",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22242a",
+          "#3c3f4a",
+          "#5c606d",
+          "#7e8392",
+          "#a3a7b6",
+          "#c7cad4",
+          "#edeef2"
+        ]
+      },
+      "dark-hover": {
+        "role": "neutral",
+        "displayName": "深色 · 悬停底色",
+        "canonical": "#34394a",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#21242b",
+          "#3b3f4c",
+          "#5b6071",
+          "#7c8296",
+          "#a1a7b9",
+          "#c6cad6",
+          "#edeef3"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "深色 · 分隔线",
+        "canonical": "#373b49",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22242a",
+          "#3c3f4a",
+          "#5c606e",
+          "#7e8393",
+          "#a3a7b6",
+          "#c7cad4",
+          "#edeef2"
+        ]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "深色 · 正文",
+        "canonical": "#f4f5fb",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232426",
+          "#3f3f43",
+          "#5f6065",
+          "#828388",
+          "#a6a7ac",
+          "#cacacd",
+          "#eeeeef"
+        ]
+      },
+      "dark-sub": {
+        "role": "neutral",
+        "displayName": "深色 · 辅助文字",
+        "canonical": "#abb2c6",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#21242b",
+          "#3b3f4c",
+          "#5a6070",
+          "#7c8396",
+          "#a1a7b9",
+          "#c6cad6",
+          "#edeef3"
+        ]
+      },
+      "dark-accent": {
+        "role": "primary",
+        "displayName": "深色 · 强调紫",
+        "canonical": "#b5adff",
+        "tonalRamp": [
+          "#0b0917",
+          "#231f3d",
+          "#3e376a",
+          "#5e5599",
+          "#8077c4",
+          "#a49ee4",
+          "#c8c5f3",
+          "#edecfe"
+        ]
+      },
+      "dark-selected": {
+        "role": "primary",
+        "displayName": "深色 · 选中底色",
+        "canonical": "#383552",
+        "tonalRamp": [
+          "#0b0a10",
+          "#23222f",
+          "#3f3d53",
+          "#5f5d7a",
+          "#817fa0",
+          "#a6a4c3",
+          "#c9c8dc",
+          "#eeedf5"
+        ]
+      },
+      "dark-green": {
+        "role": "secondary",
+        "displayName": "深色 · 连接绿",
+        "canonical": "#64e2b2",
+        "tonalRamp": [
+          "#000f08",
+          "#012c1e",
+          "#014c36",
+          "#047252",
+          "#0f9a71",
+          "#53bf96",
+          "#9cdabf",
+          "#def5ea"
+        ]
+      },
+      "dark-error": {
+        "role": "secondary",
+        "displayName": "深色 · 警示红",
+        "canonical": "#ff9999",
+        "tonalRamp": [
+          "#160606",
+          "#3c1718",
+          "#67282b",
+          "#964245",
+          "#c26264",
+          "#e48b8b",
+          "#f4b9b8",
+          "#ffe8e8"
+        ]
+      },
+      "light-rail": {
+        "role": "neutral",
+        "displayName": "浅色 · 服务器栏",
+        "canonical": "#e2e4ee",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#232427",
+          "#3e3f45",
+          "#5e6068",
+          "#81838c",
+          "#a5a7af",
+          "#c9cad0",
+          "#eeeef0"
+        ]
+      },
+      "light-side": {
+        "role": "neutral",
+        "displayName": "浅色 · 频道栏与成员栏",
+        "canonical": "#f0f1f8",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232426",
+          "#3f3f43",
+          "#5f6065",
+          "#828389",
+          "#a6a7ad",
+          "#cacace",
+          "#eeeef0"
+        ]
+      },
+      "light-bg": {
+        "role": "neutral",
+        "displayName": "浅色 · 主画布",
+        "canonical": "#fafaff",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242425",
+          "#3f3f42",
+          "#606064",
+          "#838387",
+          "#a7a7ab",
+          "#cacacd",
+          "#eeeeef"
+        ]
+      },
+      "light-raised": {
+        "role": "neutral",
+        "displayName": "浅色 · 控件底色",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#606060",
+          "#838383",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      },
+      "light-hover": {
+        "role": "neutral",
+        "displayName": "浅色 · 悬停底色",
+        "canonical": "#e6e8f4",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#232428",
+          "#3e3f46",
+          "#5e6069",
+          "#81828d",
+          "#a5a7b1",
+          "#c9cad1",
+          "#eeeef1"
+        ]
+      },
+      "light-line": {
+        "role": "neutral",
+        "displayName": "浅色 · 分隔线",
+        "canonical": "#ced2e2",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#222429",
+          "#3d3f49",
+          "#5d606c",
+          "#7f8291",
+          "#a4a7b5",
+          "#c8cad3",
+          "#edeef2"
+        ]
+      },
+      "light-ink": {
+        "role": "neutral",
+        "displayName": "浅色 · 正文",
+        "canonical": "#1e2131",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#22242b",
+          "#3c3f4c",
+          "#5c5f71",
+          "#7e8296",
+          "#a3a7b9",
+          "#c7cad6",
+          "#edeef3"
+        ]
+      },
+      "light-sub": {
+        "role": "neutral",
+        "displayName": "浅色 · 辅助文字",
+        "canonical": "#525b72",
+        "tonalRamp": [
+          "#090b10",
+          "#20242d",
+          "#393f4f",
+          "#586075",
+          "#79839b",
+          "#9ea7be",
+          "#c4cad9",
+          "#eceef4"
+        ]
+      },
+      "light-accent": {
+        "role": "primary",
+        "displayName": "浅色 · 强调紫",
+        "canonical": "#5343c9",
+        "tonalRamp": [
+          "#090720",
+          "#1f1a50",
+          "#372d89",
+          "#5449c3",
+          "#746cf5",
+          "#9a9cfb",
+          "#c1c5fc",
+          "#ebedff"
+        ]
+      },
+      "light-selected": {
+        "role": "primary",
+        "displayName": "浅色 · 选中底色",
+        "canonical": "#e4e1ff",
+        "tonalRamp": [
+          "#0b0a0f",
+          "#24232d",
+          "#3f3d4f",
+          "#605d75",
+          "#827f9a",
+          "#a7a4bd",
+          "#cac8d9",
+          "#eeeef4"
+        ]
+      },
+      "light-green": {
+        "role": "secondary",
+        "displayName": "浅色 · 连接绿",
+        "canonical": "#007354",
+        "tonalRamp": [
+          "#020f09",
+          "#052b1f",
+          "#024c37",
+          "#177154",
+          "#3a9675",
+          "#6dba9b",
+          "#a8d7c2",
+          "#e2f3eb"
+        ]
+      },
+      "light-error": {
+        "role": "secondary",
+        "displayName": "浅色 · 警示红",
+        "canonical": "#ac2c3b",
+        "tonalRamp": [
+          "#1a0405",
+          "#420f14",
+          "#721a25",
+          "#a4313c",
+          "#d3515a",
+          "#f57f83",
+          "#feb4b4",
+          "#fee9e8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "banner": {
+        "displayName": "游戏横幅",
+        "purpose": "常规宽度下的当前游戏名。"
+      },
+      "banner-compact": {
+        "displayName": "紧凑横幅",
+        "purpose": "游戏库可用宽度小于 850 px 时的游戏名。"
+      },
+      "panel": {
+        "displayName": "页面标题",
+        "purpose": "设置、创作中心和表单页标题。"
+      },
+      "channel": {
+        "displayName": "频道标题",
+        "purpose": "聊天记录开头的频道名称。"
+      },
+      "library": {
+        "displayName": "游戏列表标题",
+        "purpose": "筛选行的“我的游戏”。"
+      },
+      "section": {
+        "displayName": "分组标题",
+        "purpose": "设置、联机大厅和创作中心的分组。"
+      },
+      "title": {
+        "displayName": "条目标题",
+        "purpose": "游戏名、设置项名称和启动按钮。"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "常规按钮、导航和短文本。"
+      },
+      "paragraph": {
+        "displayName": "多行正文",
+        "purpose": "聊天消息与横幅简介。"
+      },
+      "input": {
+        "displayName": "输入文字",
+        "purpose": "单行输入内容。"
+      },
+      "hint": {
+        "displayName": "辅助文字",
+        "purpose": "版本、游戏类型、人数与说明。"
+      }
+    },
+    "breakpoints": [
+      {
+        "name": "window-compact",
+        "value": "1150px"
+      },
+      {
+        "name": "window-chat-members",
+        "value": "1080px"
+      },
+      {
+        "name": "library-four-columns",
+        "value": "750px"
+      },
+      {
+        "name": "library-five-columns",
+        "value": "1240px"
+      },
+      {
+        "name": "library-compact-banner",
+        "value": "850px"
+      },
+      {
+        "name": "library-compact-search",
+        "value": "820px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "创建服务器或提交表单。",
+      "html": "<button class=\"ds-button-primary\" type=\"button\">创建服务器</button>",
+      "css": ".ds-button-primary{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:pointer;background:#6152db;color:#ffffff}.ds-button-primary:hover{background:#695ae4}.ds-button-primary:focus-visible{background:#5845c8;color:#ffffff}.ds-button-primary:active{opacity:.75}"
+    },
+    {
+      "name": "次按钮",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "提供加入已有服务器的入口。",
+      "html": "<button class=\"ds-button-secondary\" type=\"button\">使用邀请码加入</button>",
+      "css": ".ds-button-secondary{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:pointer;background:#2a2e3b;color:#f4f5fb}.ds-button-secondary:hover{background:#34394a}.ds-button-secondary:focus-visible{background:#5845c8;color:#ffffff}.ds-button-secondary:active{opacity:.75}@media(prefers-color-scheme:light){.ds-button-secondary{background:#ffffff;color:#1e2131}.ds-button-secondary:hover{background:#e6e8f4}}"
+    },
+    {
+      "name": "启动游戏",
+      "kind": "button",
+      "refersTo": "button-launch",
+      "description": "横幅内的主要操作。",
+      "html": "<button class=\"ds-button-launch\" type=\"button\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"currentColor\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 4l14 8-14 8z\"/></svg>开始游戏</button>",
+      "css": ".ds-button-launch{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:pointer;height:42px;padding:0 22px;background:#6453e7;color:#ffffff;font-size:15px;font-weight:600}.ds-button-launch:hover{background:#695ae4}.ds-button-launch:focus-visible{background:#5845c8;color:#ffffff}.ds-button-launch:active{opacity:.75}"
+    },
+    {
+      "name": "图标按钮",
+      "kind": "button",
+      "refersTo": "button-icon",
+      "description": "在导航右侧刷新游戏库。",
+      "html": "<button class=\"ds-button-icon\" type=\"button\" aria-label=\"刷新游戏库\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 16-1M4 16a8.5 8.5 0 0 0 16-1\"/></svg></button>",
+      "css": ".ds-button-icon{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:pointer;padding:0;width:32px;height:32px;background:transparent;color:#abb2c6}.ds-button-icon:hover{background:#34394a}.ds-button-icon:focus-visible{background:#5845c8;color:#ffffff}.ds-button-icon:active{opacity:.75}@media(prefers-color-scheme:light){.ds-button-icon{color:#525b72}.ds-button-icon:hover{background:#e6e8f4}}"
+    },
+    {
+      "name": "当前服务器",
+      "kind": "nav",
+      "refersTo": "server-selected",
+      "description": "当前服务器的缩写使用白字和紫底。",
+      "html": "<button class=\"ds-server-selected\" type=\"button\" aria-current=\"true\" aria-label=\"当前服务器\">GM</button>",
+      "css": ".ds-server-selected{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:pointer;width:44px;height:44px;padding:0;border-radius:14px;background:#6152db;color:#ffffff;font-weight:700}.ds-server-selected:hover{background:#695ae4}.ds-server-selected:focus-visible{background:#5845c8;color:#ffffff}.ds-server-selected:active{opacity:.75}"
+    },
+    {
+      "name": "当前文字频道",
+      "kind": "nav",
+      "refersTo": "channel-selected",
+      "description": "选中时强调频道图标，频道名使用正文色。",
+      "html": "<button class=\"ds-channel-selected\" type=\"button\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 9h16M3 15h16M10 3L6 21M18 3l-4 18\"/></svg>综合讨论</button>",
+      "css": ".ds-channel-selected{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:pointer;justify-content:flex-start;gap:11px;width:100%;background:#383552;color:#f4f5fb}.ds-channel-selected:hover{background:#34394a}.ds-channel-selected:focus-visible{background:#5845c8;color:#ffffff}.ds-channel-selected:active{opacity:.75}.ds-channel-selected svg{color:#b5adff}@media(prefers-color-scheme:light){.ds-channel-selected{background:#e4e1ff;color:#1e2131}.ds-channel-selected:hover{background:#e6e8f4}.ds-channel-selected svg{color:#5343c9}}"
+    },
+    {
+      "name": "游戏筛选",
+      "kind": "chip",
+      "refersTo": "filter-selected",
+      "description": "当前筛选项使用主题强调色。",
+      "html": "<button class=\"ds-filter-selected\" type=\"button\" aria-pressed=\"true\">全部</button>",
+      "css": ".ds-filter-selected{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:pointer;height:32px;padding:0 10px;background:#383552;color:#b5adff}.ds-filter-selected:hover{background:#34394a}.ds-filter-selected:focus-visible{background:#5845c8;color:#ffffff}.ds-filter-selected:active{opacity:.75}@media(prefers-color-scheme:light){.ds-filter-selected{background:#e4e1ff;color:#5343c9}.ds-filter-selected:hover{background:#e6e8f4}}"
+    },
+    {
+      "name": "单行输入框",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "表单输入框聚焦时显示主题色边框。",
+      "html": "<input class=\"ds-input\" type=\"text\" aria-label=\"访客昵称\" placeholder=\"在这里输入\">",
+      "css": ".ds-input{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:text;padding:2px 12px;line-height:30px;background:#2a2e3b;color:#f4f5fb;border:1px solid #373b49;width:100%}.ds-input:hover{background:#2a2e3b}.ds-input:focus-visible{outline:none;border-color:#b5adff}.ds-input:active{border-color:#b5adff}.ds-input:focus{border-color:#b5adff}.ds-input::placeholder{color:#abb2c6}@media(prefers-color-scheme:light){.ds-input{background:#ffffff;color:#1e2131;border:1px solid #ced2e2}.ds-input:hover{background:#ffffff}.ds-input:focus-visible{border-color:#5343c9}.ds-input:active{border-color:#5343c9}.ds-input:focus{border-color:#5343c9}.ds-input::placeholder{color:#525b72}}"
+    },
+    {
+      "name": "当前游戏封面",
+      "kind": "card",
+      "refersTo": "cover",
+      "description": "缺少图片时使用手柄图标，选中边框保留。",
+      "html": "<button class=\"ds-cover\" type=\"button\" aria-pressed=\"true\"><span class=\"ds-frame\"><svg width=\"44\" height=\"44\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 5h8q4 0 5 7l1 5q0 5-5 1l-2-2H9l-2 2q-5 4-5-1l1-5q1-7 5-7M6 11h4M8 9v4M16 12h.1M18 10h.1\"/></svg></span><span class=\"ds-name\">本机游戏</span><span class=\"ds-info\">Windows</span></button>",
+      "css": ".ds-cover{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:pointer;align-items:flex-start;flex-direction:column;width:100%;height:auto;padding:0;gap:6px;background:#20232e;color:#f4f5fb}.ds-cover:hover{background:#34394a}.ds-cover:focus-visible{background:#5845c8;color:#ffffff}.ds-cover:active{opacity:.75}.ds-frame{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:100/56;background:#2a2e3b;border:2px solid #b5adff;border-radius:11px;color:#b5adff}.ds-name,.ds-info{box-sizing:border-box;width:100%;padding:0 3px;text-align:left;overflow:hidden;text-overflow:ellipsis}.ds-name{font-size:15px;font-weight:600}.ds-info{font-size:13px;color:#abb2c6}@media(prefers-color-scheme:light){.ds-cover{background:#fafaff;color:#1e2131}.ds-cover:hover{background:#e6e8f4}.ds-frame{background:#ffffff;border:2px solid #5343c9;color:#5343c9}.ds-info{color:#525b72}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "游戏库和队友同屏",
+    "overview": "启动后直接进入游戏库。左侧沿用 Discord 的服务器、文字频道和语音频道布局，右侧沿用 Steam 的游戏库管理方式。玩家浏览封面、切换筛选或准备启动游戏时，仍能看到所在服务器和语音状态。\n\n游戏封面提供画面的主色。冷灰底色把服务器、频道和内容区分开，紫色标明当前选择与主要操作。切换深浅主题时，选中游戏的横幅保持深色遮罩和白字。",
+    "keyCharacteristics": [
+      "服务器与频道常驻左侧，个人资料和语音开关固定在频道栏底部。",
+      "选中的封面与上方横幅对应，启动、收藏和反馈集中在横幅左下方。",
+      "设置和版本管理使用分组标题、说明与行尾操作。"
+    ],
+    "rules": [
+      {
+        "name": "Selection",
+        "body": "导航和筛选项用选中底色衬托强调色。主操作和当前服务器用实心紫底配白字。",
+        "section": "colors"
+      },
+      {
+        "name": "Cover",
+        "body": "游戏图像铺满横幅，左侧与底部叠加深色渐变。游戏名、简介和操作靠左下对齐。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "切换主页面时保留 72 px 服务器栏和相邻频道栏。",
+      "用 2 px 强调色边框标出当前游戏，并让横幅同步显示该游戏。",
+      "用图标配合文字说明语音状态，频道成员缩进 34 px。"
+    ],
+    "donts": [
+      "不要按窗口总宽直接计算游戏列数，先扣除左栏和两侧各 24 px 的边距。",
+      "不要在空结果中保留旧横幅，按搜索词或当前筛选说明原因。",
+      "不要让横幅简介超过两行。"
+    ]
+  }
+}

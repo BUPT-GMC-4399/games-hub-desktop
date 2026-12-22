@@ -1,0 +1,106 @@
+<img src="assets/mark.svg" width="68" alt="Games Hub 频道手柄图标">
+
+# Games Hub Desktop
+
+面向小型游戏社区的 Windows 客户端。打开就是游戏库，左侧始终保留服务器、文字频道和语音频道。开发者可以在同一个房间发测试版、约玩家联机，再按构建版本收集 Bug。
+
+[快速开始](docs/QUICKSTART.md) · [构建与打包](#构建与打包) · [联机步骤](#一起玩) · [开发者接入](#空间语音与-mcp) · [Games Hub 网站](https://games.luty.tech/)
+
+![深色游戏库，左侧是服务器和频道，右侧为选中的游戏和已同步的封面](docs/screenshots/library.png)
+
+[浅色游戏库](docs/screenshots/light.png) · [文字频道](docs/screenshots/chat.png) · [联机大厅](docs/screenshots/lobby.png) · [创作中心](docs/screenshots/studio.png) · [设置](docs/screenshots/settings.png)
+
+## 第一次使用
+
+在 Windows x64 上解压便携包，运行 `GamesHub.exe`。账号、网页游戏和站点管理页面需要联网并安装 Microsoft Edge WebView2 Runtime。
+
+- **玩家** 在游戏库里搜索、收藏或筛选最近玩过的作品。点击封面后用「开始游戏」进入网页游戏，或用「添加游戏」选择本机 EXE。客户端会记录本机游戏时长。
+- **开发者** 在「创作中心」发布 Windows 测试版，或通过「上传网页游戏」进入原站的 HTML / ZIP 上传流程。通过「作品与反馈看板」管理草稿、版本和反馈。
+- **管理员** 登录后可从「创作中心 → 站点管理」进入原站后台，管理用户权限与 GitHub 设置。实际权限由 Games Hub 后端判定。
+
+右上角可用已有 Games Hub 账号登录。在「设置 → 账户与外观」可以使用 GitHub 登录或注册。WebView2 在客户端内打开原站页面。返回游戏库时客户端会同步账号和游戏目录。设置里还可更改访客昵称、下载目录、深浅主题和空间音频。
+
+## 一起玩
+
+1. 房主选择一个本地服务器，也可点最左列的加号创建服务器。文字和语音分组旁的加号用于创建频道。
+2. 房主点「邀请队友」，私下发送复制出的 `gh1.` 邀请码。队友点最左列加号，粘贴并加入。
+3. 在文字频道按 Enter 发送消息。点击同一个语音频道启用麦克风，再点一次退出。左下角可关闭麦克风或同时静音输入和输出。
+4. 玩支持指定 UDP 服务器地址的游戏时，在「联机大厅」开启转发。只填游戏实际使用的端口，房间成员可以向该端口发送数据。
+
+例如，房主的游戏服务器监听本机 UDP 7777，队友在自己机器上选择空闲端口 17777。
+
+| 操作 | 房主 | 队友 |
+| --- | --- | --- |
+| 在游戏里准备 | 启动 UDP 服务器 | 进入手动连接界面 |
+| 在联机大厅输入端口并开启转发 | `7777` | `17777` |
+| 在游戏里连接 | 保持服务器运行 | `127.0.0.1:17777` |
+
+转发使用 IPv4 回环地址，端口范围为 1024–65535，单个数据报最多 1100 字节。每名队友的本机转发绑定第一个发包的游戏地址。游戏更换源端口后应重启转发。当前不提供 TCP 转发、局域网广播或虚拟网卡。
+
+**联机范围**　每个房间由一位在线玩家主持，最多接入 16 位队友。客户端用 [iroh](https://github.com/n0-computer/iroh) 建立 QUIC 连接，尝试直接连接，并使用 n0 的地址发现和中继服务。队友之间的消息、同频道语音和下载经房主转发，房主能接触这些内容。房主结束联机、退出或切换服务器后，本次邀请失效。
+
+**隐私**　邀请码包含连接地址和入房凭据。请仅分享给信任的队友。成员显示名由客户端提供，不能用于核验账号身份。新成员可以看到房主保留的最近 100 条文字消息，所有频道合计保存 100 条。
+
+## 分发测试版与反馈 Bug
+
+1. 在「创作中心」填写版本号，点「导入 EXE」。省略版本号时使用 `1.0.0`。支持单个独立运行的 Windows EXE，最大 8 GiB。依赖外置 DLL 或资源目录的游戏需要先由开发者打包成独立文件。
+2. 点「发布至房间」。每名成员最多同时共享 16 个构建。文件保留在发布者电脑上，有人下载时按需传输。接收端在「联机大厅 → 房间共享的游戏」点「P2P 下载」。下载期间房主和发布者都需要在线。
+3. 接收端校验文件长度、SHA-256 和 Windows PE 文件头，通过后才把文件加入游戏库。下载目录需要支持 Windows 来源标记，建议使用 NTFS。发布者可以停止分享，移除游戏库条目会保留磁盘文件。
+4. 在游戏库点「反馈问题」。EXE 反馈会带上游戏名、版本和哈希前缀，发到当前服务器的「Bug 反馈」频道。网页游戏的反馈由已登录玩家手动选择截图并提交到原站开发者看板。
+
+**运行前核对来源**　下载不会自动启动游戏。请从可信渠道核对发布者和完整 SHA-256，再点「信任并运行」。哈希校验只能发现文件变化。程序将以当前 Windows 用户权限运行，没有额外沙箱。
+
+## 空间语音与 MCP
+
+语音使用 Windows 默认输入输出设备，目前要求设备支持 F32 混音。客户端按 20 ms 分帧传输 16 kHz 单声道 PCM，在接收端按相对朝向和距离混成立体声。没有游戏坐标时可以正常通话。
+
+在「设置 → 开发者集成」开启本机服务，点击「复制访问令牌」。[Poem](https://github.com/poem-web/poem) 服务默认关闭，仅监听 `127.0.0.1:47631`。每次开启生成新令牌。两个接口都要求 `Authorization: Bearer <令牌>`，并拒绝带有 `Origin` 的请求。请只向可信的本机程序提供令牌。
+
+| 接口 | 用途 |
+| --- | --- |
+| `POST /position` | 游戏上报自己的坐标和朝向，成功返回 HTTP 204。 |
+| `POST /mcp` | 无状态 Streamable HTTP，使用 MCP 2025-06-18 和 JSON-RPC。提供只读工具 `list_library`、`room_status`、`list_builds`。 |
+
+各玩家的游戏应使用同一套坐标单位，随移动更新自身位置。朝向 `yaw` 单位为度，0 面向 +Z，90 面向 +X。相距 6 个单位时音量增益减半。位置随语音帧发送。关闭空间音频会停用本机的方位和距离混音。
+
+以下 PowerShell 示例假定当前进程已设置临时环境变量 `GAMES_HUB_TOKEN`。
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:GAMES_HUB_TOKEN" }
+$base = 'http://127.0.0.1:47631'
+Invoke-RestMethod -Uri "$base/position" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"x":2.5,"y":0,"z":3,"yaw":90}'
+Invoke-RestMethod -Uri "$base/mcp" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"room_status","arguments":{}}}'
+```
+
+MCP 客户端可使用 `http://127.0.0.1:47631/mcp`，配置相同的 Bearer 请求头。工具不提供启动程序、读取游戏路径或获取登录凭据的操作。
+
+## 数据与架构
+
+| 模块 | 实现 |
+| --- | --- |
+| 桌面窗口 | Rust 和 GPUI 绘制游戏库、频道、设置和版本管理。构建时从 [SVG](assets/mark.svg) 生成多尺寸 Windows 图标。 |
+| 站点 | [Games Hub 后端](https://github.com/BUPT-GMC-4399/games-hub) 提供目录、账号、GitHub OAuth、网页作品、站点反馈和后台管理。原站会话保存在独立 WebView2 配置中。 |
+| 玩家联机 | [房间](src/room.rs) 管理邀请、频道和下载，[语音](src/voice.rs) 处理采集与混音，[UDP](src/tunnel.rs) 转发游戏数据。EXE 由房间分发，原站无需新增存储接口。 |
+| 本机 | `%LOCALAPPDATA%\GamesHubDesktop` 下的 `library.json` 保存本机路径、收藏、最近游玩、偏好和自建服务器历史。默认下载目录为 `Games`，网页配置目录为 `WebProfile`。 |
+
+## 构建与打包
+
+使用 Windows x64、rustup、Visual Studio C++ 构建工具及 Windows SDK。仓库通过 [rust-toolchain.toml](rust-toolchain.toml) 指定 Rust 1.100.0，使用 MSVC 工具链。
+
+```powershell
+git clone https://github.com/BUPT-GMC-4399/games-hub-desktop.git
+Set-Location games-hub-desktop
+rustup component add rustfmt clippy
+cargo fmt --check
+cargo clippy --all-features --all-targets --locked -- -D warnings
+cargo test --locked
+.\tools\package.ps1
+```
+
+[打包脚本](tools/package.ps1) 生成 `dist/GamesHub.exe`、`dist/GamesHub.exe.sha256` 和 `dist/GamesHub-win-x64.zip`。便携包包含程序、校验文件、快速开始和 GPUI 许可。
+
+测试使用本机独立节点、合成语音帧和无窗口 EXE 样例。可选的 `capture` 功能用于隐藏窗口下的 GPUI 截图，需要访问公开游戏目录和封面。发布包不启用此功能。
+
+## 参考
+
+频道交互参考 [Gravecord](https://github.com/LoreanXavier/gravecord)，游戏库操作参考 [SteamInRust](https://github.com/madonchik123/SteamInRust)。客户端连接 Games Hub 和玩家房间，不要求 Discord 或 Steam 账号。[输入控件](src/input.rs) 改编自 GPUI 0.3.0 的 input 示例，遵循 [Apache 2.0 许可](docs/GPUI-LICENSE)。截图中的游戏名称及封面来自 Games Hub 公开目录。
