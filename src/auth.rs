@@ -21,6 +21,11 @@ pub enum AccountAction {
 }
 impl EventEmitter<AccountAction> for Desktop {}
 
+pub struct BrowserLogin {
+    pub url: Option<String>,
+    _cancel: tokio_util::sync::DropGuard,
+}
+
 pub struct Gate {
     pub root: PathBuf,
     pub client: reqwest::Client,
@@ -32,7 +37,7 @@ pub struct Gate {
     pub username: Entity<TextInput>,
     pub password: Entity<TextInput>,
     pub register: bool,
-    pub github: bool,
+    pub github: Option<BrowserLogin>,
     pub busy: bool,
     pub retry: bool,
     pub error: Option<String>,
@@ -61,7 +66,7 @@ impl Gate {
             username: cx.new(|cx| TextInput::new("输入用户名", cx)),
             password: cx.new(TextInput::password),
             register: false,
-            github: false,
+            github: None,
             busy: false,
             retry: false,
             error: None,
@@ -118,7 +123,7 @@ impl Gate {
     }
 
     pub fn submit(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.busy || self.desktop.is_some() || self.github || self.portal.is_none() {
+        if self.busy || self.desktop.is_some() || self.github.is_some() || self.portal.is_none() {
             return;
         }
         let username = self.username.read(cx).content.trim().to_owned();
@@ -143,25 +148,72 @@ impl Gate {
     }
 
     pub fn github(&mut self, w: &Window, cx: &mut Context<Self>) {
-        if self.busy || self.desktop.is_some() {
+        if self.busy || self.desktop.is_some() || self.github.is_some() || self.portal.is_none() {
             return;
         }
         self.password.update(cx, |i, cx| i.reset(w, cx));
-        let result = self.portal().and_then(|p| {
-            p.forget()?;
-            p.oauth_failed.set(false);
-            p.bounds(w, 0., Desktop::TOP)?;
-            p.open("/api/auth/github/start")
+        self.generation += 1;
+        let generation = self.generation;
+        let cancel = tokio_util::sync::CancellationToken::new();
+        self.github = Some(BrowserLogin {
+            url: None,
+            _cancel: cancel.clone().drop_guard(),
         });
-        self.github = result.is_ok();
-        self.error = result.err().map(|e| e.to_string());
+        self.error = None;
         self.retry = false;
         cx.notify();
+        let accounts = self.accounts.clone();
+        let task = tokio::spawn(async move { accounts.github().await });
+        cx.spawn_in(w, async move |weak, cx| {
+            let pending = task.await.context("无法启动浏览器授权").and_then(|r| r);
+            let result = match pending {
+                Err(e) => Err(e),
+                Ok(pending) => {
+                    if cancel.is_cancelled() {
+                        return;
+                    }
+                    if weak
+                        .update_in(cx, |g, _, cx| {
+                            if let Some(login) = &mut g.github {
+                                login.url = Some(pending.url.clone());
+                                g.reopen(cx);
+                                cx.notify();
+                            }
+                        })
+                        .is_err()
+                    {
+                        return;
+                    }
+                    pending.wait(cancel).await
+                }
+            };
+            let _ = weak.update_in(cx, |g, w, cx| {
+                if g.generation != generation {
+                    return;
+                }
+                g.github = None;
+                match result {
+                    Ok(request) => g.check(request, w, cx),
+                    Err(e) => g.error = Some(e.to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn reopen(&self, cx: &Context<Self>) {
+        if let Some(url) = self.github.as_ref().and_then(|p| p.url.as_deref())
+            && !self.capture
+        {
+            cx.open_url(url);
+        }
     }
 
     pub fn cancel_github(&mut self, cx: &mut Context<Self>) {
-        if self.github {
-            self.lock(false, None, cx);
+        if self.github.take().is_some() {
+            self.generation += 1;
+            cx.notify();
         }
     }
 
@@ -172,13 +224,12 @@ impl Gate {
     }
 
     pub fn poll(&mut self, w: &mut Window, cx: &mut Context<Self>, force: bool) {
-        if self.desktop.is_none() && !self.github {
+        if self.desktop.is_none() {
             return;
         }
         let due = self.checked.elapsed() >= Duration::from_secs(30);
         if !force
             && !due
-            && !self.github
             && !self
                 .desktop
                 .as_ref()
@@ -187,29 +238,15 @@ impl Gate {
             return;
         }
         let Ok(portal) = self.portal() else { return };
-        if self.github && portal.oauth_failed.replace(false) {
-            self.lock(
-                false,
-                Some("GitHub 授权未完成，请重试或使用账号登录".into()),
-                cx,
-            );
-            return;
-        }
         match portal.session() {
             Err(_) => self.lock(true, Some("读取登录状态失败，请重试".into()), cx),
-            Ok(s) if self.github && !s.is_empty() && !self.busy => {
-                let _ = portal.close();
-                self.github = false;
-                self.check(SignIn::Existing(s), w, cx);
-            }
-            Ok(s) if self.desktop.is_some() => {
+            Ok(s) => {
                 if s.is_empty() || s != self.session {
                     self.lock(false, None, cx);
                 } else if (force || due) && !self.busy {
                     self.check(SignIn::Existing(s), w, cx);
                 }
             }
-            _ => (),
         }
     }
 
@@ -280,7 +317,7 @@ impl Gate {
             self.password.update(cx, |i, cx| i.reset(w, cx));
             self.error = None;
             self.register = false;
-            self.github = false;
+            self.github = None;
             self.retry = false;
             self.session = proof.session;
             portal.close()?;
@@ -315,7 +352,7 @@ impl Gate {
         // A delayed /me response for the previous session cannot reopen the desktop.
         self.generation += 1;
         self.busy = false;
-        self.github = false;
+        self.github = None;
         self.retry = retry;
         self.error = error;
         self.session.clear();

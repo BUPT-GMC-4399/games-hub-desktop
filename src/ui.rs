@@ -120,6 +120,7 @@ fn icon(name: &str, size: f32, color: u32) -> gpui::Svg {
             "M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M19 5l-1 1M6 18l-1 1"
         }
         "moon" => "M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10z",
+        "external" => "M14 4h6v6M20 4L10 14M10 5H5v14h14v-5",
         "link" => "M10 14l4-4M7 11l-3 3a4 4 0 0 0 6 6l3-3M17 13l3-3a4 4 0 1 0-6-6l-3 3",
         "back" => "M20 12H4M11 5l-7 7 7 7",
         "logout" => "M9 4H4v16h5M10 12h11M16 7l5 5-5 5",
@@ -638,6 +639,14 @@ pub async fn capture(
         cx.notify()
     })?;
     save(cx, "register")?;
+    handle.update(cx, |g, w, cx| g.github(w, cx))?;
+    browser_url(handle, cx).await?;
+    save(cx, "github")?;
+    // Cancel the first attempt from the registration page and start over.
+    handle.update(cx, |g, _, cx| {
+        g.cancel_github(cx);
+        assert!(g.desktop.is_none() && g.github.is_none() && g.register);
+    })?;
     size_capture(handle, cx, 1400, 920)?;
     // Only the temporary, hidden capture profile uses the loopback auth fixture.
     let submit = |cx: &mut gpui::AsyncApp, password: &str| -> anyhow::Result<()> {
@@ -667,7 +676,16 @@ pub async fn capture(
         assert!(g.password.read(cx).content.is_empty());
         g.register = false;
     })?;
-    submit(cx, "local_fixture")?;
+    handle.update(cx, |g, w, cx| g.github(w, cx))?;
+    let url = browser_url(handle, cx).await?;
+    reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()?
+        .get(url)
+        .send()
+        .await?
+        .error_for_status()?;
     wait_auth(handle, cx).await?;
     let app = handle.update(cx, |g, _, _| {
         g.desktop
@@ -781,12 +799,36 @@ pub async fn capture(
 }
 
 #[cfg(feature = "capture")]
+async fn browser_url(
+    handle: gpui::WindowHandle<crate::auth::Gate>,
+    cx: &mut gpui::AsyncApp,
+) -> anyhow::Result<String> {
+    let now = std::time::Instant::now();
+    loop {
+        let url = handle.update(cx, |g, _, _| {
+            g.github.as_ref().and_then(|login| login.url.clone())
+        })?;
+        if let Some(url) = url {
+            anyhow::ensure!(
+                url.starts_with("http://127.0.0.1:"),
+                "expected isolated test service"
+            );
+            return Ok(url);
+        }
+        anyhow::ensure!(now.elapsed().as_secs() < 5, "browser did not start");
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(25))
+            .await;
+    }
+}
+
+#[cfg(feature = "capture")]
 async fn wait_auth(
     handle: gpui::WindowHandle<crate::auth::Gate>,
     cx: &mut gpui::AsyncApp,
 ) -> anyhow::Result<()> {
     let start = std::time::Instant::now();
-    while handle.update(cx, |g, _, _| g.busy)? {
+    while handle.update(cx, |g, _, _| g.busy || g.github.is_some())? {
         anyhow::ensure!(start.elapsed().as_secs() < 6, "login timed out");
         cx.background_executor()
             .timer(std::time::Duration::from_millis(25))

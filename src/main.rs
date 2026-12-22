@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod actions;
 mod auth;
+mod browser;
 mod hub;
 mod input;
 mod library;

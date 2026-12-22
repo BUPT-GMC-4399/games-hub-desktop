@@ -1,6 +1,6 @@
 use super::{Button, DARK, PRIMARY, col, hint, icon, row, title};
+use crate::auth::Gate;
 use crate::input::TextInput;
-use crate::{Desktop, auth::Gate};
 use gpui::{
     Context, Div, Entity, Focusable, KeyDownEvent, Render, Role, Window, div, img, prelude::*, px,
     rgb,
@@ -128,7 +128,8 @@ impl Gate {
                 .border_color(rgb(DARK.line))
                 .hover(|s| s.bg(rgb(DARK.hover)))
                 .child(icon("git", 18., DARK.ink))
-                .child("使用 GitHub 继续"),
+                .child("使用 GitHub 继续")
+                .child(icon("external", 15., DARK.sub)),
         )
         .child(
             row()
@@ -179,28 +180,48 @@ impl Render for Gate {
                     {
                         a.submit(w, cx)
                     }
-                    "escape" if a.github => a.cancel_github(cx),
+                    "escape" if a.github.is_some() => a.cancel_github(cx),
                     "tab" if e.keystroke.modifiers.shift => w.focus_prev(cx),
                     "tab" => w.focus_next(cx),
                     _ => (),
                 },
             ));
-        if self.github {
-            if let Some(p) = &self.portal {
-                let _ = p.bounds(w, 0., Desktop::TOP);
-            }
-            return base.child(
-                row()
-                    .h(px(Desktop::TOP))
-                    .px(px(16.))
-                    .gap_3()
+        if let Some(pending) = &self.github {
+            let ready = pending.url.is_some();
+            return base.items_center().justify_center().child(
+                col()
+                    .w(px(380.))
+                    .items_center()
+                    .gap(px(18.))
+                    .child(img(self.logo.clone()).size(px(64.)))
+                    .child(title(
+                        if ready {
+                            "在浏览器中完成授权"
+                        } else {
+                            "正在连接 Games Hub…"
+                        },
+                        24.,
+                    ))
+                    .when(ready, |form| {
+                        form.child(
+                            DARK.muted("请在默认浏览器中确认 GitHub 账号，授权后将自动登录。"),
+                        )
+                        .child(
+                            button("重新打开浏览器", |g, _, cx| g.reopen(cx), cx)
+                                .bg(rgb(PRIMARY))
+                                .text_color(rgb(0xffffff))
+                                .hover(|s| s.bg(rgb(0x695ae4)))
+                                .w_full()
+                                .child(icon("external", 17., 0xffffff))
+                                .child("重新打开浏览器"),
+                        )
+                    })
                     .child(
-                        button("返回登录", |g, _, cx| g.cancel_github(cx), cx)
-                            .bg(rgb(DARK.raised))
-                            .child(icon("back", 17., DARK.ink))
-                            .child("返回登录"),
-                    )
-                    .child(title("GitHub 登录 / 注册", 16.)),
+                        button("取消授权", |g, _, cx| g.cancel_github(cx), cx)
+                            .text_color(rgb(DARK.accent))
+                            .hover(|s| s.underline())
+                            .child("取消授权"),
+                    ),
             );
         }
         // Keep the form readable on compact windows, with game controls on the margins.

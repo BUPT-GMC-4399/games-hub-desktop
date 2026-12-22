@@ -8,13 +8,17 @@
 
 ![深色游戏库，左侧是服务器和频道，右侧为选中的游戏和已同步的封面](docs/screenshots/library.png)
 
-[登录](docs/screenshots/login.png) · [注册](docs/screenshots/register.png) · [浅色游戏库](docs/screenshots/light.png) · [文字频道](docs/screenshots/chat.png) · [联机大厅](docs/screenshots/lobby.png) · [创作中心](docs/screenshots/studio.png) · [设置](docs/screenshots/settings.png)
+[登录](docs/screenshots/login.png) · [注册](docs/screenshots/register.png) · [浏览器授权](docs/screenshots/github.png) · [浅色游戏库](docs/screenshots/light.png) · [文字频道](docs/screenshots/chat.png) · [联机大厅](docs/screenshots/lobby.png) · [创作中心](docs/screenshots/studio.png) · [设置](docs/screenshots/settings.png)
 
 ## 第一次使用
 
 在 Windows x64 上解压便携包，运行 `GamesHub.exe`。启动前请确认网络可用，并安装 Microsoft Edge WebView2 Runtime。
 
 **桌面端必须登录。** 使用已有 Games Hub 账号，点击「注册账号」新建账号，或选「使用 GitHub 继续」。客户端会向原站验证会话，成功后才加载游戏库、频道和设置。下次启动时会自动验证已保存的会话。没有有效会话时，本机 EXE、P2P 联机和 MCP 也不可用。
+
+**使用 GitHub**　登录和注册页共用同一入口。客户端检查站点是否支持桌面授权，然后打开系统默认浏览器。可以使用浏览器已登录的 GitHub 账号，在同一台电脑确认后自动回到游戏库。若浏览器未打开，可在等待页点「重新打开浏览器」。点击「取消授权」或等待 10 分钟后，本次请求失效。
+
+此功能需要 [Games Hub 后端的桌面授权接口](https://github.com/BUPT-GMC-4399/games-hub/pull/55)。当 `/api/auth/config` 返回 `desktop_github_enabled: true` 时，客户端会打开浏览器。旧版站点仍可使用账号密码登录。浏览器授权经过原站 GitHub 回调，随后将一次性授权码发送到桌面端临时监听的 `127.0.0.1` 随机端口。桌面端通过 `POST /api/auth/desktop/exchange` 提交授权码和 PKCE 验证值，获取独立会话。无需读取系统浏览器的 Cookie。
 
 - **玩家** 在游戏库里搜索、收藏或筛选最近玩过的作品。点击封面后用「开始游戏」进入网页游戏，或用「添加游戏」选择本机 EXE。客户端会记录本机游戏时长。
 - **开发者** 在「创作中心」发布 Windows 测试版，或通过「上传网页游戏」进入原站的 HTML / ZIP 上传流程。通过「作品与反馈看板」管理草稿、版本和反馈。
@@ -103,7 +107,7 @@ cargo test --locked
 
 [打包脚本](tools/package.ps1) 生成 `dist/GamesHub.exe`、`dist/GamesHub.exe.sha256` 和 `dist/GamesHub-win-x64.zip`。便携包包含程序、校验文件、快速开始和 GPUI 许可。
 
-测试使用本机独立节点、合成语音帧和无窗口 EXE 样例。带 `capture` 功能的隐藏窗口测试使用临时 WebView2 配置和本机 Poem 测试账号服务，验证错误密码、登录、注册、退出与服务端撤销会话。截图使用测试账号和原站公开游戏目录。发布包不包含该测试服务。
+测试使用本机独立节点、合成语音帧和无窗口 EXE 样例。带 `capture` 功能的隐藏窗口测试使用临时 WebView2 配置和本机 Poem 测试账号服务，验证错误密码、登录、注册、退出与服务端撤销会话。测试通过独立 HTTP 客户端模拟系统浏览器的授权返回。截图使用测试账号和原站公开游戏目录。发布包不包含该测试服务。
 
 ## 参考
 

@@ -113,6 +113,10 @@ pub async fn cover(http: &Client, url: &str) -> Result<Arc<RenderImage>> {
 }
 pub enum SignIn {
     Existing(String),
+    GitHub {
+        code: String,
+        verifier: String,
+    },
     Password {
         username: String,
         password: String,
@@ -158,6 +162,9 @@ impl Accounts {
         }
     }
 
+    pub async fn github(&self) -> Result<crate::browser::Pending> {
+        crate::browser::Pending::prepare(&self.http, &self.site).await
+    }
     pub async fn verify(&self, request: SignIn) -> Result<Option<Verified>> {
         authenticate(&self.http, &self.site, request).await
     }
@@ -179,6 +186,20 @@ async fn authenticate(http: &Client, site: &str, request: SignIn) -> Result<Opti
     let (session, install) = match request {
         SignIn::Existing(s) if s.is_empty() => return Ok(None),
         SignIn::Existing(s) => (s, None),
+        SignIn::GitHub { code, verifier } => {
+            let response = http
+                .post(format!("{site}/api/auth/desktop/exchange"))
+                .json(&serde_json::json!({"code":code,"code_verifier":verifier}))
+                .send()
+                .await
+                .context("无法连接 Games Hub，请重新授权")?;
+            ensure!(
+                response.status().is_success(),
+                "授权码无效或已过期，请重新使用 GitHub 登录"
+            );
+            let cookie = parse_session(response.headers())?;
+            (format!("gh_session={}", cookie.value()), Some(cookie))
+        }
         SignIn::Password {
             username,
             password,
@@ -294,21 +315,8 @@ fn allowed(url: &str) -> bool {
                 )
         })
 }
-fn login_navigation(url: &str) -> bool {
-    url == "about:blank"
-        || Url::parse(url).is_ok_and(|u| {
-            allowed(url)
-                && (matches!(u.host_str(), Some("github.com" | "www.github.com"))
-                    || matches!(
-                        u.path(),
-                        "/api/auth/github/start" | "/api/auth/github/callback"
-                    ))
-        })
-}
-
 pub struct Portal {
     unlocked: Rc<Cell<bool>>,
-    pub oauth_failed: Rc<Cell<bool>>,
     view: WebView,
     _context: WebContext,
 }
@@ -316,24 +324,13 @@ impl Portal {
     pub fn new(window: &Window, root: &Path) -> Result<Self> {
         let mut context = WebContext::new(Some(root.join("WebProfile")));
         let unlocked = Rc::new(Cell::new(false));
-        let oauth_failed = Rc::new(Cell::new(false));
         let access = unlocked.clone();
-        let failed = oauth_failed.clone();
         let view = WebViewBuilder::new_with_web_context(&mut context)
             .with_devtools(false)
             .with_visible(false)
             .with_focused(false)
             .with_navigation_handler(move |url| {
-                if access.get() {
-                    return allowed(&url);
-                }
-                if url.starts_with(SITE)
-                    && Url::parse(&url)
-                        .is_ok_and(|u| u.query_pairs().any(|(key, _)| key == "auth_error"))
-                {
-                    failed.set(true);
-                }
-                login_navigation(&url)
+                url == "about:blank" || (access.get() && allowed(&url))
             })
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .with_url("about:blank")
@@ -341,7 +338,6 @@ impl Portal {
             .context("请检查 Microsoft Edge WebView2 Runtime")?;
         Ok(Self {
             unlocked,
-            oauth_failed,
             view,
             _context: context,
         })
@@ -375,10 +371,7 @@ impl Portal {
         Ok(())
     }
     pub fn open(&self, path: &str) -> Result<()> {
-        ensure!(
-            self.unlocked.get() || path == "/api/auth/github/start",
-            "请先登录"
-        );
+        ensure!(self.unlocked.get(), "请先登录");
         ensure!(path.starts_with('/'), "无效页面");
         self.view.load_url(&format!("{SITE}{path}"))?;
         self.view.set_visible(true)?;
@@ -410,6 +403,46 @@ pub fn local_accounts() -> Result<Accounts> {
     use serde_json::{Value, json};
     use std::sync::atomic::{AtomicBool, Ordering};
     type Active = Arc<AtomicBool>;
+    type Challenge = Arc<parking_lot::Mutex<Option<String>>>;
+    #[handler]
+    fn config() -> Json<Value> {
+        Json(json!({"github_enabled":true,"desktop_github_enabled":true}))
+    }
+    #[handler]
+    fn browser_start(
+        poem::web::Query(query): poem::web::Query<std::collections::HashMap<String, String>>,
+        challenge: Data<&Challenge>,
+    ) -> Response {
+        let port = query["port"].parse::<u16>().unwrap();
+        let mut callback = Url::parse(&format!("http://127.0.0.1:{port}/oauth/github")).unwrap();
+        callback
+            .query_pairs_mut()
+            .append_pair("state", &query["state"])
+            .append_pair("code", &"a".repeat(64));
+        *challenge.lock() = Some(query["code_challenge"].clone());
+        Response::builder()
+            .status(StatusCode::FOUND)
+            .header("Location", callback.as_str())
+            .finish()
+    }
+    #[handler]
+    fn exchange(
+        Json(body): Json<Value>,
+        challenge: Data<&Challenge>,
+        active: Data<&Active>,
+    ) -> Response {
+        use base64::Engine;
+        use sha2::{Digest, Sha256};
+        let verifier = body["code_verifier"].as_str().unwrap_or_default();
+        let expected = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(Sha256::digest(verifier.as_bytes()));
+        if body["code"] != "a".repeat(64) || challenge.lock().take() != Some(expected) {
+            return Response::builder()
+                .status(StatusCode::UNAUTHORIZED)
+                .finish();
+        }
+        signed_in(&active)
+    }
     #[handler]
     fn sign_in(Json(body): Json<Value>, active: Data<&Active>) -> Response {
         if body["username"] != "test_user" || body["password"] != "local_fixture" {
@@ -417,6 +450,9 @@ pub fn local_accounts() -> Result<Accounts> {
                 .status(StatusCode::UNAUTHORIZED)
                 .finish();
         }
+        signed_in(&active)
+    }
+    fn signed_in(active: &Active) -> Response {
         active.store(true, Ordering::Release);
         Response::builder()
             .header(
@@ -444,10 +480,14 @@ pub fn local_accounts() -> Result<Accounts> {
         StatusCode::NO_CONTENT
     }
     let routes = Route::new()
+        .at("/api/auth/config", get(config))
+        .at("/api/auth/desktop/github/start", get(browser_start))
+        .at("/api/auth/desktop/exchange", post(exchange))
         .at("/api/auth/login", post(sign_in))
         .at("/api/auth/register", post(sign_in))
         .at("/api/auth/me", get(who_am_i))
         .at("/api/auth/logout", post(sign_out))
+        .data(Challenge::default())
         .data(Arc::new(AtomicBool::new(false)));
     let socket = std::net::TcpListener::bind("127.0.0.1:0")?;
     socket.set_nonblocking(true)?;
@@ -463,6 +503,25 @@ pub fn local_accounts() -> Result<Accounts> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn external_browser_callback_creates_and_verifies_an_independent_session() -> Result<()> {
+        let accounts = local_accounts()?;
+        let flow = accounts.github().await?;
+        // A separate HTTP client simulates the system browser with no shared cookie jar.
+        let browser = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(4))
+            .build()?;
+        let result = browser.get(&flow.url).send().await?.error_for_status()?;
+        assert_eq!(result.url().path(), "/oauth/github");
+        assert!(!result.headers().contains_key(reqwest::header::SET_COOKIE));
+        let request = flow.wait(Default::default()).await?;
+        let user = accounts.verify(request).await?.expect("verified user");
+        assert_eq!(user.user.username, "test_user");
+        assert!(user.install.as_ref().is_some_and(session_cookie));
+        Ok(())
+    }
+
     #[tokio::test]
     async fn password_and_registration_need_a_verified_session() -> Result<()> {
         let api = local_accounts()?;
@@ -535,19 +594,6 @@ mod tests {
 
     #[test]
     fn restrict_web_navigation() {
-        assert!(!login_navigation("https://games.luty.tech/"));
-        assert!(!login_navigation("https://games.luty.tech/play/demo"));
-        assert!(!login_navigation("https://games.luty.tech/admin"));
-        assert!(login_navigation(
-            "https://games.luty.tech/api/auth/github/start"
-        ));
-        assert!(login_navigation(
-            "https://games.luty.tech/api/auth/github/callback?code=sample"
-        ));
-        assert!(login_navigation("https://github.com/login/oauth/authorize"));
-        assert!(!login_navigation(
-            "https://example.com/api/auth/github/callback"
-        ));
         assert!(allowed("https://github.com/login/oauth/authorize"));
         assert!(!allowed("https://github.com@malicious.example/"));
         assert!(!allowed("http://games.luty.tech/"));
