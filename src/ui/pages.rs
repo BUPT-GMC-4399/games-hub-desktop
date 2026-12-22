@@ -138,7 +138,8 @@ impl Desktop {
                             .child(fill())
                             .when(self.room.id == 0, |b| {
                                 b.child(t.button("邀请队友加入", Action::Invite, cx))
-                            }),
+                            })
+                            .child(t.small("x", "关闭文字频道", Action::Show(Page::Library), cx)),
                     )
                     .child(log)
                     .child(
@@ -303,14 +304,22 @@ impl Desktop {
                     .gap(px(12.))
                     .flex_wrap()
                     .children(s.server.voice.iter().map(|name| {
-                        let joined = s
-                            .members
-                            .get(&self.room.id)
-                            .is_some_and(|m| m.voice.as_ref() == Some(name));
+                        let joined = self.room.local_voice(&s).as_ref() == Some(name);
                         btn(
                             format!("room-{name}"),
-                            name.clone(),
-                            Action::Voice(name.clone()),
+                            format!(
+                                "{} · {name}",
+                                if joined {
+                                    "退出语音"
+                                } else {
+                                    "加入语音"
+                                }
+                            ),
+                            if joined {
+                                Action::LeaveVoice
+                            } else {
+                                Action::Voice(name.clone())
+                            },
                             cx,
                         )
                         .bg(rgb(if joined { t.selected } else { t.raised }))
@@ -319,7 +328,7 @@ impl Desktop {
                         .child(format!(
                             "{}  ·  {}",
                             name,
-                            if joined { "离开" } else { "加入" }
+                            if joined { "退出语音" } else { "加入" }
                         ))
                     })),
             )
@@ -533,27 +542,35 @@ impl Desktop {
             Page::Confirm => {
                 if let Some(g) = &self.pending {
                     let state = self.room.state.read();
-                    let active = state
-                        .members
-                        .get(&self.room.id)
-                        .and_then(|m| m.voice.as_ref());
+                    let active = self.room.local_voice(&state);
                     let mut voice = row().gap_3().flex_wrap();
                     for name in &state.server.voice {
                         voice = voice.child(
                             btn(
                                 format!("launch-voice-{name}"),
-                                "加入或退出频道语音",
-                                Action::Voice(name.clone()),
+                                format!(
+                                    "{} · {name}",
+                                    if active.as_ref() == Some(name) {
+                                        "退出语音"
+                                    } else {
+                                        "加入语音"
+                                    }
+                                ),
+                                if active.as_ref() == Some(name) {
+                                    Action::LeaveVoice
+                                } else {
+                                    Action::Voice(name.clone())
+                                },
                                 cx,
                             )
-                            .bg(rgb(if Some(name) == active {
+                            .bg(rgb(if Some(name) == active.as_ref() {
                                 t.selected
                             } else {
                                 t.raised
                             }))
                             .child(icon("mic", 16., t.accent))
-                            .child(if Some(name) == active {
-                                format!("已加入 · {name}")
+                            .child(if Some(name) == active.as_ref() {
+                                format!("退出语音 · {name}")
                             } else {
                                 format!("加入 {name}")
                             }),

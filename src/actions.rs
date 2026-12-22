@@ -20,6 +20,11 @@ pub enum Action {
     Filter(Filter),
     Star(String),
     Play(String),
+    Download(String),
+    Restart,
+    Console,
+    Expand,
+    EndGame,
     Launch,
     Import,
     UploadDraft(String),
@@ -38,6 +43,7 @@ pub enum Action {
     Chat(String),
     Post,
     Voice(String),
+    LeaveVoice,
     Mute,
     Deaf,
     Theme,
@@ -64,6 +70,13 @@ impl Desktop {
         self.field.update(cx, |i, cx| i.reset(w, cx));
     }
     fn page(&mut self, p: Page, w: &Window, cx: &mut Context<Self>) -> Result<()> {
+        if self.page == Page::Player && p != Page::Player {
+            if let Some(player) = &mut self.player {
+                player.hide()?;
+                player.wide = false;
+            }
+            self.reset_player_pose();
+        }
         if self.page == Page::Portal && p != Page::Portal {
             self.portal.close()?;
             cx.emit(AccountAction::Recheck);
@@ -77,10 +90,11 @@ impl Desktop {
         self.page = p;
         Ok(())
     }
-    pub fn leave_voice(&mut self) {
+    pub fn leave_voice(&mut self) -> Result<()> {
         self.mic = None;
+        self.reset_player_pose();
         self.room.audio.clear();
-        let _ = self.room.send(Command::Voice(None));
+        self.room.send(Command::Voice(None))
     }
     fn local(&self, id: &str) -> Result<Installed> {
         self.prefs
@@ -98,8 +112,8 @@ impl Desktop {
     }
     fn act(&mut self, a: Action, w: &mut Window, cx: &mut Context<Self>) -> Result<()> {
         use Action::*;
-        if self.page == Page::Portal
-            && !matches!(a, Logout)
+        if matches!(self.page, Page::Portal | Page::Player)
+            && !matches!(a, Logout | LeaveVoice)
             && !self.portal.session().is_ok_and(|s| !s.is_empty())
         {
             cx.emit(AccountAction::Recheck);
@@ -131,52 +145,71 @@ impl Desktop {
                     ensure!(!self.running.contains(&id), "游戏已启动");
                     self.page(Page::Confirm, w, cx)?;
                     self.pending = Some(game);
-                } else if let Some(game) = self
-                    .catalog
-                    .games
-                    .iter()
-                    .find(|g| g.slug == id && g.native())
-                    .cloned()
-                {
-                    ensure!(self.progress.is_none(), "请等待当前传输完成");
-                    let session = self.portal.session()?;
-                    let bytes = game.file_size_bytes;
-                    let tx = self.tx.clone();
-                    let client = self.client.clone();
-                    let dir = self
-                        .prefs
-                        .download_dir
-                        .clone()
-                        .unwrap_or_else(|| self.root.join("Games"));
-                    self.progress = Some((0, bytes));
-                    self.note("正在下载 Windows 游戏，完成后可在本机库启动");
-                    self.job(async move {
-                        let mut last = 0;
-                        let res = game
-                            .download(hub::SITE, &client, session, &dir, move |n| {
-                                if n > last + 512 * 1024 {
-                                    last = n;
-                                    let _ = tx.try_send(Event::Progress(n, bytes));
-                                }
-                            })
-                            .await;
-                        Ok(match res {
-                            Ok(g) => Event::Installed(g),
-                            Err(e) => Event::TransferError(format!("下载失败，{e:#}")),
-                        })
-                    });
+                } else if self.player.as_ref().is_some_and(|p| p.slug == id) {
+                    self.page(Page::Player, w, cx)?;
                 } else {
-                    ensure!(
-                        self.catalog.games.iter().any(|g| g.slug == id)
-                            && id
-                                .chars()
-                                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')),
-                        "游戏地址无效"
-                    );
-                    self.web(format!("/play/{id}"), w, cx)?;
+                    let game = self
+                        .catalog
+                        .games
+                        .iter()
+                        .find(|g| g.slug == id)
+                        .context("未找到游戏")?;
+                    let player = crate::player::Player::start(self, w, game)?;
+                    self.reset_player_pose();
+                    self.player = Some(player);
+                    self.page(Page::Player, w, cx)?;
                     self.prefs.record(id);
                     self.save()?;
                 }
+            }
+            Restart => {
+                self.reset_player_pose();
+                self.player.as_mut().context("游戏已关闭")?.restart()?;
+            }
+            Console => self.player.as_ref().context("游戏已关闭")?.console()?,
+            Expand => {
+                let player = self.player.as_mut().context("游戏已关闭")?;
+                player.wide = !player.wide;
+            }
+            EndGame => {
+                self.page(Page::Library, w, cx)?;
+                self.player.take();
+            }
+            Download(id) => {
+                let game = self
+                    .catalog
+                    .games
+                    .iter()
+                    .find(|g| g.slug == id && g.exe_hash().is_some())
+                    .cloned()
+                    .context("没有可用的 Windows 版")?;
+                ensure!(self.progress.is_none(), "请等待当前传输完成");
+                let session = self.portal.session()?;
+                let bytes = game.exe_bytes();
+                let tx = self.tx.clone();
+                let client = self.client.clone();
+                let dir = self
+                    .prefs
+                    .download_dir
+                    .clone()
+                    .unwrap_or_else(|| self.root.join("Games"));
+                self.progress = Some((0, bytes));
+                self.note("正在下载 Windows 游戏，完成后可在本机库启动");
+                self.job(async move {
+                    let mut last = 0;
+                    let res = game
+                        .download(hub::SITE, &client, session, &dir, move |n| {
+                            if n > last + 512 * 1024 {
+                                last = n;
+                                let _ = tx.try_send(Event::Progress(n, bytes));
+                            }
+                        })
+                        .await;
+                    Ok(match res {
+                        Ok(g) => Event::Installed(g),
+                        Err(e) => Event::TransferError(format!("下载失败，{e:#}")),
+                    })
+                });
             }
             Launch => {
                 let game = self.pending.take().context("请选择游戏")?;
@@ -390,7 +423,9 @@ impl Desktop {
                 );
             }
             Invite => {
-                self.page(Page::Lobby, w, cx)?;
+                if self.page != Page::Player {
+                    self.page(Page::Lobby, w, cx)?;
+                }
                 let r = self.room.clone();
                 self.note("正在获取邀请地址…");
                 self.job(async move {
@@ -427,26 +462,14 @@ impl Desktop {
                 self.composer.update(cx, |i, cx| i.reset(w, cx));
                 self.chat_scroll.scroll_to_bottom();
             }
+            LeaveVoice => self.leave_voice()?,
             Voice(c) => {
-                let same = self
-                    .room
-                    .state
-                    .read()
-                    .members
-                    .get(&self.room.id)
-                    .is_some_and(|m| m.voice.as_ref() == Some(&c));
-                self.leave_voice();
-                if !same {
-                    let room = self.room.clone();
-                    let (tx, mut rx) = tokio::sync::mpsc::channel(4);
-                    let devices = room.audio.open(tx)?;
-                    room.send(Command::Voice(Some(c)))?;
-                    self.mic = Some(devices);
-                    tokio::spawn(async move {
-                        while let Some(frame) = rx.recv().await {
-                            room.route_voice(room.id, &frame);
-                        }
-                    });
+                let current = self.room.local_voice(&self.room.state.read());
+                if current.is_some() || self.mic.is_some() {
+                    self.leave_voice()?;
+                }
+                if current.as_ref() != Some(&c) {
+                    self.mic = Some(crate::voice::Session::join(self.room.clone(), c)?);
                 }
             }
             Mute => {

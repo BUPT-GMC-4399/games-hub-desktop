@@ -284,6 +284,22 @@ async fn voice_is_scoped_to_the_selected_channel_and_ends_with_host() {
     until(|| b.state.read().members[&b.id].voice.as_ref() == Some(&first)).await;
     a.route_voice(a.id, &frame);
     until(|| b.audio.has_audio(a.id)).await;
+    // The last choice must win even if a host snapshot is in flight.
+    b.send(Command::Voice(None)).unwrap();
+    b.send(Command::Voice(Some(first))).unwrap();
+    b.send(Command::Voice(None)).unwrap();
+    assert!(b.local_voice(&b.state.read()).is_none());
+    b.audio.clear();
+    a.route_voice(a.id, &frame);
+    until(|| {
+        host.state.read().members[&b.id].voice.is_none()
+            && b.state.read().members[&b.id].voice.is_none()
+    })
+    .await;
+    assert!(!b.audio.has_audio(a.id));
+    host.send(Command::Voice(None)).unwrap();
+    until(|| a.state.read().members[&host.id].voice.is_none()).await;
+    assert_eq!(host.state.read().members.len(), 3);
     host.close();
     until(|| a.stop.is_cancelled() && b.stop.is_cancelled()).await;
     assert!(!host.hosting());

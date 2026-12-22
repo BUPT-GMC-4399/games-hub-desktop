@@ -233,7 +233,7 @@ impl Gate {
             && !self
                 .desktop
                 .as_ref()
-                .is_some_and(|d| d.read(cx).page == Page::Portal)
+                .is_some_and(|d| matches!(d.read(cx).page, Page::Portal | Page::Player))
         {
             return;
         }

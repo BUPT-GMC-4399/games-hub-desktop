@@ -99,6 +99,15 @@ impl Stage {
 }
 
 impl Room {
+    pub fn web_pose(&self, pose: Pose) -> bool {
+        let stage = self.stage.lock();
+        if !pose.valid() || stage.owner.is_some() {
+            return false;
+        }
+        *self.audio.pose.write() = pose;
+        true
+    }
+
     pub fn game_packet(&self, kind: u8, from: u32, payload: &[u8]) {
         match kind {
             UPDATE if self.id == 0 => {
@@ -210,7 +219,7 @@ impl Link {
                         .filter(|(t, f)| t.elapsed() < TIMEOUT && f.hash == hash)
                         .map(|(_, f)| f);
                     let state = room.state.read();
-                    let voice = state.members.get(&room.id).and_then(|m| m.voice.as_deref());
+                    let voice = room.local_voice(&state);
                     let joined = frame.is_some_and(|f| f.players.iter().any(|p| p.0 == room.id));
                     if joined {
                         *room.audio.pose.write() = req.input.pose;

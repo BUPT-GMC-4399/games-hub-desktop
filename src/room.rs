@@ -142,6 +142,13 @@ pub enum Command {
     Nick(String),
 }
 
+// Voice is a desired state, not chat history. Keep only the most recent
+// choice so a saturated message queue can never discard a disconnect.
+struct Outbox {
+    ordered: mpsc::Sender<Command>,
+    voice: watch::Sender<Option<String>>,
+}
+
 pub struct Room {
     pub state: RwLock<Snapshot>,
     pub id: u32,
@@ -153,7 +160,7 @@ pub struct Room {
     pub tunnel: Mutex<Option<crate::tunnel::Tunnel>>,
     token: Uuid,
     endpoint: Mutex<Option<Endpoint>>,
-    commands: Option<mpsc::Sender<Command>>,
+    commands: Option<Outbox>,
     changes: watch::Sender<u64>,
     pub stop: CancellationToken,
     pub disconnected: AtomicBool,
@@ -169,7 +176,7 @@ impl Room {
         };
         Self::new(0, state, None)
     }
-    fn new(id: u32, state: Snapshot, commands: Option<mpsc::Sender<Command>>) -> Arc<Self> {
+    fn new(id: u32, state: Snapshot, commands: Option<Outbox>) -> Arc<Self> {
         Arc::new(Self {
             id,
             state: RwLock::new(state),
@@ -212,11 +219,34 @@ impl Room {
             });
         }
     }
+    pub fn local_voice(&self, state: &Snapshot) -> Option<String> {
+        if self.stop.is_cancelled() || self.disconnected.load(Relaxed) {
+            return None;
+        }
+        if let Some(out) = &self.commands {
+            return out.voice.borrow().clone();
+        }
+        state.members.get(&self.id)?.voice.clone()
+    }
     pub fn send(&self, cmd: Command) -> Result<()> {
-        if let Some(tx) = &self.commands {
+        if let Some(out) = &self.commands {
             ensure!(!self.disconnected.load(Relaxed), "服务器已断开");
-            tx.try_send(cmd)
-                .map_err(|_| anyhow::anyhow!("发送队列繁忙"))?;
+            if let Command::Voice(choice) = cmd {
+                ensure!(
+                    choice
+                        .as_ref()
+                        .is_none_or(|c| self.state.read().server.voice.contains(c)),
+                    "不存在该语音频道"
+                );
+                out.voice
+                    .send(choice)
+                    .map_err(|_| anyhow::anyhow!("语音连接已关闭"))?;
+                self.changed();
+            } else {
+                out.ordered
+                    .try_send(cmd)
+                    .map_err(|_| anyhow::anyhow!("发送队列繁忙"))?;
+            }
         } else {
             self.apply(0, cmd)?;
         }
@@ -425,14 +455,23 @@ impl Room {
         })
         .await
         .context("连接超时，请检查房主是否在线")??;
-        let (queue, mut commands) = mpsc::channel(32);
-        let room = Self::new(me, snapshot, Some(queue));
+        let (ordered, mut commands) = mpsc::channel(32);
+        let (voice, mut choices) = watch::channel(None);
+        let room = Self::new(me, snapshot, Some(Outbox { ordered, voice }));
         *room.endpoint.lock() = Some(ep);
         room.links.write().insert(0, conn.clone());
         let r = room.clone();
         tokio::spawn(async move {
             let send = async {
-                while let Some(cmd) = commands.recv().await {
+                loop {
+                    let cmd = tokio::select! {
+                        biased;
+                        changed = choices.changed() => {
+                            if changed.is_err() {break;}
+                            Command::Voice(choices.borrow_and_update().clone())
+                        }
+                        next = commands.recv() => match next { Some(c)=>c, None=>break },
+                    };
                     write_json(&mut tx, &cmd).await?;
                 }
                 Ok::<_, anyhow::Error>(())
@@ -559,6 +598,13 @@ impl Room {
         let Some(channel) = s.members.get(&from).and_then(|m| m.voice.as_ref()) else {
             return;
         };
+        // Do not transmit or play queued samples while waiting for a
+        // channel switch to be acknowledged by the host.
+        if let Some(out) = &self.commands
+            && out.voice.borrow().as_ref() != Some(channel)
+        {
+            return;
+        }
         if self.id == 0 {
             for (&id, m) in &s.members {
                 if id != 0 && id != from && m.voice.as_ref() == Some(channel) {

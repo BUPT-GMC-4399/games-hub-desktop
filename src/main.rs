@@ -8,6 +8,7 @@ mod library;
 mod mcp;
 #[cfg(test)]
 mod network_tests;
+mod player;
 mod room;
 mod spatial;
 mod tunnel;
@@ -30,7 +31,7 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
     Library,
     Chat,
@@ -38,6 +39,7 @@ enum Page {
     Studio,
     Settings,
     Portal,
+    Player,
     Feedback,
     Confirm,
     AddServer,
@@ -115,6 +117,7 @@ enum Event {
     TransferError(String),
     Installed(Installed),
     DraftSaved,
+    Player(uuid::Uuid, player::Signal),
     Running(String),
     Ended(String, u64),
     Notice(String),
@@ -141,6 +144,7 @@ struct Desktop {
     catalog: Catalog,
     loading: bool,
     portal: Rc<hub::Portal>,
+    player: Option<player::Player>,
     account: hub::User,
     stop: tokio_util::sync::CancellationToken,
     client: reqwest::Client,
@@ -150,7 +154,7 @@ struct Desktop {
     composer: Entity<TextInput>,
     field: Entity<TextInput>,
     version: Entity<TextInput>,
-    mic: Option<[cpal::Stream; 2]>,
+    mic: Option<voice::Session>,
     mcp: Option<mcp::Link>,
     notice: Option<(String, bool)>,
     progress: Option<(u64, u64)>,
@@ -171,6 +175,7 @@ impl Desktop {
             return;
         }
         self.stop.cancel();
+        self.player.take();
         self.mcp.take();
         self.mic.take();
         self.room.close();
@@ -217,6 +222,7 @@ impl Desktop {
             composer: cx.new(|cx| TextInput::new("发送消息", cx)),
             field: cx.new(|cx| TextInput::new("在这里输入", cx)),
             version: cx.new(|cx| TextInput::new("版本号，如 1.0.0", cx)),
+            player: None,
             mic: None,
             mcp: None,
             notice: None,
@@ -312,11 +318,35 @@ impl Desktop {
             return;
         }
         match msg {
+            Event::Player(id, message) => {
+                if !self.player_message(id, message) {
+                    return;
+                }
+            }
             Event::Tick => {
+                if self
+                    .player
+                    .as_ref()
+                    .and_then(|p| p.last_pose)
+                    .is_some_and(|at| at.elapsed() > Duration::from_secs(3))
+                {
+                    self.reset_player_pose();
+                }
+                if self.page == Page::Player
+                    && self
+                        .player
+                        .as_ref()
+                        .is_some_and(|p| !p.ready && p.started.elapsed().as_secs() <= 15)
+                {
+                    cx.notify();
+                }
                 let error = self.room.audio.error.lock().take();
                 if let Some(e) = error {
-                    self.leave_voice();
-                    self.warn(e);
+                    if let Err(err) = self.leave_voice() {
+                        self.warn(format!("{e}，{err}"));
+                    } else {
+                        self.warn(e);
+                    }
                 } else if self.revision == self.room.revision() {
                     return;
                 }
@@ -363,7 +393,7 @@ impl Desktop {
                     .catalog
                     .games
                     .iter()
-                    .find(|g| g.exe_hash() == Some(game.build.hash.as_str()))
+                    .find(|g| g.native() && g.exe_hash() == Some(game.build.hash.as_str()))
                     && self.prefs.stars.remove(&remote.slug)
                 {
                     self.prefs.stars.insert(game.build.hash.clone());
@@ -420,6 +450,7 @@ impl Desktop {
     }
     fn switch(&mut self, r: Arc<Room>, index: usize) {
         self.mic = None;
+        self.reset_player_pose();
         self.room.close();
         self.channel = r.state.read().server.text[0].clone();
         self.current = index;

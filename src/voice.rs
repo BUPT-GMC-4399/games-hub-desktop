@@ -12,6 +12,32 @@ use std::{
 };
 use tokio::sync::mpsc;
 
+pub struct Session {
+    _streams: [cpal::Stream; 2],
+    sender: tokio::task::AbortHandle,
+}
+impl Session {
+    pub fn join(room: Arc<crate::room::Room>, channel: String) -> Result<Self> {
+        let (tx, mut rx) = mpsc::channel(4);
+        let streams = room.audio.open(tx)?;
+        room.send(crate::room::Command::Voice(Some(channel)))?;
+        let task = tokio::spawn(async move {
+            while let Some(frame) = rx.recv().await {
+                room.route_voice(room.id, &frame);
+            }
+        });
+        Ok(Self {
+            _streams: streams,
+            sender: task.abort_handle(),
+        })
+    }
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.sender.abort();
+    }
+}
+
 const RATE: u32 = 16000;
 const SAMPLES: usize = 320;
 pub const FRAME: usize = 12 + 2 * SAMPLES;

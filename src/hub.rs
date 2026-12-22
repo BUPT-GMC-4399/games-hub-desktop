@@ -30,6 +30,10 @@ pub struct Game {
     pub entry_file: String,
     #[serde(default)]
     pub author_username: String,
+    #[serde(default)]
+    pub windows_entry_file: Option<String>,
+    #[serde(default)]
+    pub windows_size_bytes: Option<u64>,
 }
 const SITE_EXE_LIMIT: u64 = 80 * 1024 * 1024;
 
@@ -38,10 +42,22 @@ impl Game {
         self.kind == "windows_exe"
     }
 
+    pub fn exe_bytes(&self) -> u64 {
+        if self.native() {
+            self.file_size_bytes
+        } else {
+            self.windows_size_bytes.unwrap_or_default()
+        }
+    }
     pub fn exe_hash(&self) -> Option<&str> {
-        self.entry_file
+        let entry = if self.native() {
+            &self.entry_file
+        } else {
+            self.windows_entry_file.as_deref()?
+        };
+        entry
             .strip_suffix(".exe")
-            .filter(|h| self.native() && h.len() == 64 && h.bytes().all(|v| v.is_ascii_hexdigit()))
+            .filter(|h| h.len() == 64 && h.bytes().all(|v| v.is_ascii_hexdigit()))
     }
 
     pub async fn download(
@@ -55,14 +71,14 @@ impl Game {
         use futures_util::TryStreamExt;
         let hash = self.exe_hash().context("站点缺少有效的 EXE 指纹")?;
         ensure!(
-            self.file_size_bytes <= SITE_EXE_LIMIT,
+            self.exe_bytes() <= SITE_EXE_LIMIT,
             "站点文件超过 80 MiB 上限"
         );
         ensure!(!session.is_empty(), "请重新登录后下载");
         let build = crate::library::Build {
             title: self.title.clone(),
             hash: hash.into(),
-            bytes: self.file_size_bytes,
+            bytes: self.exe_bytes(),
             version: hash[..8].into(),
         };
         build.validate()?;
@@ -266,6 +282,10 @@ pub struct Accounts {
     site: String,
 }
 impl Accounts {
+    #[cfg(feature = "capture")]
+    pub fn test_player(&self) -> String {
+        format!("{}/desktop/play/probe", self.site)
+    }
     pub fn new(http: Client) -> Self {
         Self {
             http,
@@ -590,7 +610,19 @@ pub fn local_accounts() -> Result<Accounts> {
         }
         StatusCode::NO_CONTENT
     }
+    #[handler]
+    fn player_probe() -> poem::web::Html<&'static str> {
+        poem::web::Html(
+            r#"<script>
+        const send = type => window.ipc.postMessage(JSON.stringify({type}));
+        window.addEventListener('games-hub:open-console', () => send('expand'));
+        window.ipc.postMessage(JSON.stringify({type:"pose",x:2,y:0,z:3,yaw:90}));
+        send('ready');
+        </script>"#,
+        )
+    }
     let routes = Route::new()
+        .at("/desktop/play/probe", get(player_probe))
         .at("/api/auth/config", get(config))
         .at("/api/auth/desktop/github/start", get(browser_start))
         .at("/api/auth/desktop/exchange", post(exchange))
@@ -614,6 +646,54 @@ pub fn local_accounts() -> Result<Accounts> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn web_game_can_offer_a_separate_windows_build() -> Result<()> {
+        use poem::{EndpointExt, Route, Server, get, listener::TcpAcceptor, web::Data};
+
+        #[poem::handler]
+        fn file(request: &poem::Request, Data(bytes): Data<&Vec<u8>>) -> Vec<u8> {
+            assert_eq!(request.header("cookie"), Some("gh_session=fixture"));
+            bytes.clone()
+        }
+        let temp = tempfile::tempdir()?;
+        let sample = crate::library::sample(temp.path());
+        let hash = sample.build.hash;
+        let bytes = std::fs::read(sample.path)?;
+        let mut game: Game = serde_json::from_value(serde_json::json!({
+            "id":Uuid::nil(),"slug":"dual","title":"Game","summary":"","tags":[],"play_count":0,"like_count":0,
+            "entry_file":"index.html","file_size_bytes":4500,"windows_entry_file":format!("{hash}.exe"),"windows_size_bytes":bytes.len()
+        }))?;
+        assert!(!game.native());
+        assert_eq!(game.exe_bytes(), sample.build.bytes);
+        assert_eq!(game.exe_hash(), Some(hash.as_str()));
+        let path = format!("/api/native/{}/{hash}", game.id);
+        let route = Route::new().at(path, get(file)).data(bytes);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let site = format!("http://{}", listener.local_addr()?);
+        let server =
+            tokio::spawn(Server::new_with_acceptor(TcpAcceptor::from_std(listener)?).run(route));
+        let http = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()?;
+        let dir = temp.path().join("installed");
+        assert!(
+            game.download(&site, &http, String::new(), &dir, |_| {})
+                .await
+                .is_err()
+        );
+        let installed = game
+            .download(&site, &http, "gh_session=fixture".into(), &dir, |_| {})
+            .await?;
+        server.abort();
+        installed.verified_file(&installed.path)?;
+        assert_eq!(installed.build.hash, hash);
+        game.windows_entry_file = Some("../bad.exe".into());
+        assert_eq!(game.exe_hash(), None);
+        Ok(())
+    }
 
     #[tokio::test]
     #[ignore = "requires a disposable Games Hub server on ECHO_TEST_PORT and release Echo Bay"]

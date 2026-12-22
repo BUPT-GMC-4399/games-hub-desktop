@@ -22,7 +22,7 @@ try {
     $hash = (Get-FileHash -LiteralPath $demo -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath "$demo.sha256" -Encoding ascii -Value "$hash  EchoBay.exe"
     $zip = Join-Path $dist.FullName 'GamesHub-win-x64.zip'
-    Compress-Archive -LiteralPath $binary,"$binary.sha256",$demo,"$demo.sha256",$html,'docs/GPUI-LICENSE','docs/QUICKSTART.md' -DestinationPath $zip -Force
+    Compress-Archive -LiteralPath $binary,"$binary.sha256",$demo,"$demo.sha256",$html,'docs/GPUI-LICENSE','docs/QUICKSTART.md','sdk/games-hub.js','sdk/VOICE.md' -DestinationPath $zip -Force
     Get-Item -LiteralPath $binary,$demo,$html,$zip | Select-Object FullName,Length
 } finally {
     Pop-Location

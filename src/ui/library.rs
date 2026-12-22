@@ -61,11 +61,12 @@ impl Desktop {
                 .games
                 .iter()
                 .filter(|g| {
-                    !self
-                        .prefs
-                        .games
-                        .iter()
-                        .any(|installed| g.exe_hash() == Some(installed.build.hash.as_str()))
+                    !g.native()
+                        || !self
+                            .prefs
+                            .games
+                            .iter()
+                            .any(|installed| g.exe_hash() == Some(installed.build.hash.as_str()))
                 })
                 .map(|g| Entry {
                     id: &g.slug,
@@ -111,6 +112,7 @@ impl Desktop {
                 div()
                     .absolute()
                     .inset_0()
+                    .rounded(px(16.))
                     .bg(linear_gradient(
                         120.,
                         linear_color_stop(rgb(0x1a2748), 0.),
@@ -125,8 +127,20 @@ impl Desktop {
                     ),
             );
         }
+        let windows = self
+            .catalog
+            .games
+            .iter()
+            .find(|site| !site.native() && site.slug == g.id)
+            .and_then(|site| site.exe_hash());
         let label = if g.download {
             "下载到本机"
+        } else if self.player.as_ref().is_some_and(|p| p.slug == g.id) {
+            "继续游戏"
+        } else if !g.native && self.player.is_some() {
+            "结束当前并启动"
+        } else if windows.is_some() {
+            "在线游玩"
         } else if self.running.contains(g.id) {
             "游戏运行中"
         } else {
@@ -187,18 +201,43 @@ impl Desktop {
                         .gap(px(10.))
                         .mt(px(9.))
                         .child(
-                            btn("launch", label, Action::Play(g.id.into()), cx)
-                                .h(px(42.))
-                                .px(px(22.))
-                                .bg(rgb(0x6453e7))
-                                .hover(|s| s.bg(rgb(0x695ae4)))
-                                .child(icon(
-                                    if g.download { "download" } else { "play" },
-                                    18.,
-                                    0xffffff,
-                                ))
-                                .child(title(label, 15.)),
+                            btn(
+                                "launch",
+                                label,
+                                if g.download {
+                                    Action::Download(g.id.into())
+                                } else {
+                                    Action::Play(g.id.into())
+                                },
+                                cx,
+                            )
+                            .h(px(42.))
+                            .px(px(22.))
+                            .bg(rgb(0x6453e7))
+                            .hover(|s| s.bg(rgb(0x695ae4)))
+                            .child(icon(
+                                if g.download { "download" } else { "play" },
+                                18.,
+                                0xffffff,
+                            ))
+                            .child(title(label, 15.)),
                         )
+                        .when_some(windows, |row, hash| {
+                            let installed = self.prefs.games.iter().any(|g| g.build.hash == hash);
+                            let (label, action, glyph) = if installed {
+                                ("启动 Windows 版", Action::Play(hash.into()), "play")
+                            } else {
+                                ("下载 Windows 版", Action::Download(g.id.into()), "download")
+                            };
+                            row.child(
+                                btn("native-optional", label, action, cx)
+                                    .h(px(42.))
+                                    .bg(rgba(0xffffff26))
+                                    .hover(|s| s.bg(rgba(0xffffff42)))
+                                    .child(icon(glyph, 17., 0xffffff))
+                                    .child(label),
+                            )
+                        })
                         .child(
                             btn("star", "切换收藏", Action::Star(g.id.into()), cx)
                                 .size(px(42.))
@@ -257,7 +296,11 @@ impl Desktop {
             .py(px(22.))
             .gap(px(20.));
         if let Some(g) = selected {
-            body = body.child(self.banner(g, width, cx));
+            body = body.child(super::slide(
+                self.banner(g, width, cx),
+                format!("banner-{}", g.id),
+                14.,
+            ));
         }
         let mut header = row()
             .w_full()

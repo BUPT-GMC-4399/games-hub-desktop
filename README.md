@@ -2,13 +2,13 @@
 
 # Games Hub Desktop
 
-面向小型游戏社区的 Windows 客户端。登录后进入游戏库，左侧始终保留服务器、文字频道和语音频道。开发者可以在同一个房间发测试版、约玩家联机，再按构建版本收集 Bug。
+面向小型游戏社区的 Windows 客户端。登录后进入游戏库，左侧常驻服务器、文字频道和语音频道，展开游戏时可收起。开发者可以在同一个房间发测试版、约玩家联机，再按构建版本收集 Bug。
 
 [快速开始](docs/QUICKSTART.md) · [构建与打包](#构建与打包) · [联机步骤](#一起玩) · [开发者接入](#空间语音与-mcp) · [Games Hub 网站](https://games.luty.tech/)
 
 ![深色游戏库，左侧是服务器和频道，右侧为选中的游戏和已同步的封面](docs/screenshots/library.png)
 
-[登录](docs/screenshots/login.png) · [注册](docs/screenshots/register.png) · [浏览器授权](docs/screenshots/github.png) · [浅色游戏库](docs/screenshots/light.png) · [文字频道](docs/screenshots/chat.png) · [联机大厅](docs/screenshots/lobby.png) · [创作中心](docs/screenshots/studio.png) · [设置](docs/screenshots/settings.png)
+[登录](docs/screenshots/login.png) · [注册](docs/screenshots/register.png) · [浏览器授权](docs/screenshots/github.png) · [浅色游戏库](docs/screenshots/light.png) · [语音频道](docs/screenshots/voice.png) · [文字频道](docs/screenshots/chat.png) · [联机大厅](docs/screenshots/lobby.png) · [创作中心](docs/screenshots/studio.png) · [设置](docs/screenshots/settings.png)
 
 ## 第一次使用
 
@@ -28,11 +28,19 @@
 
 本机游戏库、设置和自建服务器历史仍保存在当前 Windows 用户的数据目录中，同一 Windows 用户下的不同 Games Hub 账号共用这些本机数据。
 
+## 桌面游玩面板
+
+在游戏库选中网页游戏并点「开始游戏」。客户端保留服务器和频道，右侧由 GPUI 绘制工具栏，WebView2 只承载游戏和运行时控制台。需要 [Games Hub v0.5.2](https://github.com/BUPT-GMC-4399/games-hub/pull/58) 的独立入口。Windows 游戏会启动自己的进程和窗口。
+
+- 点「游戏库」或文字频道可以暂时离开游戏，点「继续游戏」回到同一局。游戏在后台仍可能运行。点「结束游戏」关闭面板，启动另一款网页游戏也会结束上一局。
+- 「展开画面」收起侧栏，「显示频道」恢复。顶部提供重开和控制台。重开前请先保存。
+- 同时有网页和 Windows 版本时可点「在线游玩」或「下载 Windows 版」。下载后两种入口都会保留。
+
 ## 一起玩
 
 1. 房主选择一个本地服务器，也可点最左列的加号创建服务器。文字和语音分组旁的加号用于创建频道。
 2. 房主点「邀请队友」，私下发送复制出的 `gh1.` 邀请码。队友点最左列加号，粘贴并加入。
-3. 在文字频道按 Enter 发送消息。点击同一个语音频道启用麦克风，再点一次退出。左下角可关闭麦克风或同时静音输入和输出。
+3. 在文字频道按 Enter 发送消息。点击同一个语音频道启用麦克风，点左下角「退出语音」或再点一次当前频道即可退出。展开游戏时，退出按钮移到顶部。左下角可关闭麦克风或同时静音输入和输出。
 4. 玩支持指定 UDP 服务器地址的游戏时，在「联机大厅」开启转发。只填游戏实际使用的端口，房间成员可以向该端口发送数据。
 
 例如，房主的游戏服务器监听本机 UDP 7777，队友在自己机器上选择空闲端口 17777。
@@ -73,6 +81,8 @@
 **运行前核对来源**　下载不会自动启动游戏。请从可信渠道核对发布者和完整 SHA-256，再点「信任并运行」。哈希校验只能发现文件变化。程序将以当前 Windows 用户权限运行，没有额外沙箱。
 
 ## 空间语音与 MCP
+
+普通频道通话无需接入 SDK。需要角色定位时，可使用零依赖的 [JavaScript SDK](sdk/games-hub.js)，或直接发送网页消息和本机 UDP 数据。[接入文档](sdk/VOICE.md) 包含坐标约定和示例。这两种方式都无需开启 MCP。
 
 语音使用 Windows 默认输入输出设备，目前要求设备支持 F32 混音。客户端按 20 ms 分帧传输 16 kHz 单声道 PCM，在接收端按相对朝向和距离混成立体声。没有游戏坐标时可以正常通话。
 
@@ -116,6 +126,7 @@ rustup component add rustfmt clippy
 cargo fmt --check
 cargo clippy --all-features --all-targets --locked -- -D warnings
 cargo test --locked
+node --test sdk/games-hub.test.cjs
 .\tools\package.ps1
 ```
 
