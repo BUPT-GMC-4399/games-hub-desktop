@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回声湾 · Echo Bay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b141d;color:#edf6fa;font:14px "Segoe UI","Microsoft YaHei",sans-serif;--mint:#61f0ce;--dim:#97afbf;--line:#293b48}
+body,main,.arena,aside{min-height:0}body{height:100dvh;display:flex;flex-direction:column}
+header,footer,.row,.brand,.tag,button{display:flex;align-items:center;gap:10px}header,footer{padding:0 3%;height:68px;flex:none;justify-content:space-between}
+header{border-bottom:1px solid var(--line)}.brand{font-size:21px;font-weight:750}.en{font:600 11px Consolas,monospace;letter-spacing:2px;color:var(--mint)}
+.logo{width:36px;height:36px} #mode{font-size:13px;color:var(--dim);text-align:right}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) clamp(232px,24vw,302px);padding:20px 3% 0;gap:20px}
+.arena{position:relative;border:1px solid #31505c;border-radius:18px;overflow:hidden;background:#0d2432;isolation:isolate}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.mission{position:absolute;top:20px;left:22px;right:22px;pointer-events:none;display:flex;justify-content:space-between;gap:8px}
+h1,h2,p{margin:0}h1{font-size:clamp(17px,2vw,23px);letter-spacing:.6px}p{font-size:13px;color:var(--dim);line-height:1.7}h2{font-size:15px}
+.mission p{margin-top:5px;color:#b7d1db}.tag{font:600 13px Consolas,monospace;background:#0b1c28b8;border:1px solid #33515f;border-radius:9px;align-self:start;padding:9px 12px;color:var(--mint);white-space:nowrap}
+.bar{position:absolute;bottom:15px;left:20px;right:20px;display:flex;justify-content:space-between;gap:8px;align-items:center;color:#acd2e0;pointer-events:none;font:12px Consolas,"Microsoft YaHei",monospace}
+#task{margin:auto;color:#e3faf9;font-family:"Microsoft YaHei",sans-serif}.bar b{color:var(--mint)}.row{justify-content:space-between}
+aside{overflow:auto;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin;scrollbar-color:#344552 transparent}
+section{display:grid;gap:10px;padding:1px 1px 17px;border-bottom:1px solid var(--line)}section:last-child{border:0;padding-bottom:0}
+button,input{background:#1b2a38;color:#e9f3f5;border:1px solid #314352;border-radius:9px;height:38px;font:inherit;font-size:13px;font-weight:600;padding:0 12px;min-width:0;justify-content:center}
+button{cursor:pointer}button:hover{border-color:var(--mint);filter:brightness(1.12)}button:active{transform:translateY(1px)}button:focus-visible,input:focus-visible{outline:2px solid var(--mint)}
+button.main{background:var(--mint);border:0;color:#07282a;font-weight:700}.row>button,.row>input{flex:auto}input{width:55%;font:15px Consolas,monospace;text-transform:uppercase;letter-spacing:1px}
+[hidden]{display:none!important}#count,#code{font:700 16px Consolas,monospace;color:var(--mint);letter-spacing:1px}
+#members{display:grid;gap:5px}.member{display:flex;align-items:center;gap:9px;height:31px;font-size:13px}.member i{display:inline-block;width:11px;height:11px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}.member span{margin-left:auto;color:#bbd1dc;font:12px Consolas,monospace}
+#voice{font-size:13px;color:#ffcb84}#info{overflow-wrap:anywhere;color:var(--dim)}#info:empty{display:none}#devices{padding-top:2px}
+#sound.on{border-color:#398778;color:var(--mint);background:#193939}
+footer{font-size:12px;color:var(--dim);gap:16px;justify-content:start;height:60px}
+kbd{font:600 12px Consolas,monospace;border:1px solid #354756;padding:3px 6px;border-radius:5px;color:#dfeaf1;background:#15222e;margin-right:5px}
+#stats{margin-left:auto;font:12px Consolas,monospace;white-space:nowrap}
+@media(max-width:850px),(max-height:620px){header{height:51px}main{gap:13px;padding:12px 2% 0}.mission{top:12px;left:14px;right:14px}.bar{left:12px;right:12px}.tag{padding:6px 7px}.en{display:none}footer{height:42px;gap:9px}aside{gap:11px}section{gap:7px;padding-bottom:10px}.member{height:25px}}
+@media(min-width:681px){
+  #members:has(.member:nth-child(5)){grid-template-columns:1fr 1fr;column-gap:16px;row-gap:4px}
+  #members:has(.member:nth-child(5)) .member{gap:6px;height:25px}
+  #members:has(.member:nth-child(5)) .member i{width:9px;height:9px}
+  #members:has(.member:nth-child(5)) .member b{display:none}
+  #members:has(.member:nth-child(5))+#guide{display:none}
+  #lobby:has(#roomRow:not([hidden])) #info{display:none}
+  #devices{grid-template-columns:1fr 1fr;align-items:center}
+  #devices .row,#devices p,#ping{grid-column:1/-1}
+  #sound{padding:0 4px}
+}
+@media(min-width:681px) and (max-height:770px){
+  aside{gap:10px}section{gap:6px;padding-bottom:10px}
+  #guide{display:none}#devices p{display:none}button,input{height:33px}
+  #members .member{height:25px}
+}
+@media(max-width:680px){body{height:auto}main{display:block}.arena{height:64vh;min-height:370px}aside{margin:18px 10px}footer{flex-wrap:wrap;height:auto;padding:18px}#mode{max-width:54%}.mission p{font-size:12px}}
+</style>
+<header><div class="brand"><svg class="logo" viewBox="0 0 40 40" fill="none" stroke="#61f0ce" stroke-width="3" stroke-linecap="round"><circle cx="20" cy="20" r="4" fill="#61f0ce"/><path d="M12 12a11 11 0 0 0 0 16M28 12a11 11 0 0 1 0 16M7 7a18 18 0 0 0 0 26M33 7a18 18 0 0 1 0 26"/></svg>回声湾 <span class="en">ECHO BAY</span></div><span id="mode">本地练习 · 2–8 人联机</span></header>
+<main>
+<div class="arena">
+<canvas aria-label="回声湾测试场，两侧各一个声标，点击水域移动"></canvas>
+<div class="mission"><div><h1 id="objective">点亮双声标</h1><p>两人分站 A、B 圆环，保持 2 秒。</p></div><div class="tag" id="lit">0 / 2</div></div>
+<div class="bar"><span id="position"></span><span id="task">等待队友</span><span id="heading"></span></div>
+</div>
+<aside>
+<section id="lobby" hidden>
+<h2>联机房间</h2>
+<button class="main" id="create">创建房间</button>
+<div class="row" id="joinRow"><input id="joinCode" placeholder="8 位房间码" maxlength="8" autocomplete="off" aria-label="房间码"><button id="join">加入</button></div>
+<div class="row" id="roomRow" hidden><strong id="code"></strong><button id="leave">离开</button></div>
+<p id="info" role="status"></p>
+</section>
+<section><div class="row"><h2>在场玩家</h2><span id="count">1 / 8</span></div><div id="members"></div><p id="guide">从 Games Hub 桌面端启动 EXE，或将此 HTML 上传至站点后联机。</p></section>
+<section><h2>频道语音</h2><span id="voice">未连接</span><p id="voiceTip">空间语音由 Games Hub 处理。</p></section>
+<section id="devices">
+<h2>空间音效</h2>
+<button id="sound" class="main">启用音效</button>
+<div class="row"><button id="left">A · 低音</button><button id="right">B · 高音</button></div>
+<button id="ping">发送声呐 · Space</button>
+<p>建议戴上耳机。靠近声源听响度，原地转身听左右变化。</p>
+</section>
+</aside>
+</main>
+<footer><span><kbd>WASD</kbd>移动</span><span><kbd>Q E</kbd>转向</span><span><kbd>Space</kbd>声呐</span><span>点击水面自动前往</span><span id="stats">—</span></footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
+const TAU=2*Math.PI,rad=Math.PI/180,clock=()=>performance.now(),clip=(v,a,b)=>Math.max(a,Math.min(b,v));
+const colors=['#61f0ce','#ffba70','#94acff','#fc8bd6','#e4f179','#6bd5ff','#ff907c','#c2a6ff'];
+const beacons=[{x:-7,z:0,key:'A',color:'#70e4ff',freq:330},{x:7,z:0,key:'B',color:'#ffc074',freq:660}];
+const desktop=!!window.echoDesktop,web=!desktop&&parent!==window;
+const me={x:0,y:0,z:2,yaw:0,pulse:0};
+let id='local',room='',members=[id],peer=new Map(),moveTo=null,seq=0,lastAck=0,delay=null,lastFrame=0;
+let calls=0,prevStats=clock(),frames=0,started=0,won=false,voiceState=null;
+const sent=new Map(),ring=[],held=new Set();
+let audio=null,enabled=false,lastPing=-1000,webSocket,connecting=false;
+function say(el,s){if($(el).textContent!==s)$(el).textContent=s}
+function spatial(x,z){
+  let dx=x-me.x,dz=z-me.z,a=me.yaw*rad;
+  return [dx*Math.cos(a)-dz*Math.sin(a),dx*Math.sin(a)+dz*Math.cos(a)];
+}
+function tone(p,freq,local=false){
+  if(!audio||!enabled)return;
+  const t=audio.currentTime,osc=audio.createOscillator(),g=audio.createGain();
+  const [x,z]=local?[0,-1]:spatial(p.x,p.z);
+  const pan=audio.createPanner();
+  pan.panningModel='HRTF';pan.distanceModel='inverse';pan.refDistance=2;pan.maxDistance=60;pan.rolloffFactor=1;
+  pan.setPosition(x,0,z);
+  osc.frequency.setValueAtTime(freq,t);osc.frequency.exponentialRampToValueAtTime(freq*1.06,t+.26);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.34,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+.68);
+  osc.connect(g).connect(pan).connect(audio.destination);
+  osc.start(t);osc.stop(t+.72);
+}
+function sound(on){
+  if(on){audio??=new AudioContext();audio.resume().catch(()=>say('sound','点击重试音效'))}
+  enabled=on;$('sound').className=enabled?'on':'main';say('sound',enabled?'音效开 · 静音':'启用音效');
+}
+function pulse(p,color,freq=520,local=false){
+  ring.push({x:p.x,z:p.z,color,t:clock()});if(ring.length>40)ring.shift();
+  tone(p,freq,local);
+}
+function ping(){
+  if(clock()-lastPing<450)return;
+  lastPing=clock();me.pulse=(me.pulse+1)>>>0;pulse(me,colors[members.indexOf(id)%8]||colors[0],520,true)
+}
+$('sound').onclick=()=>{sound(!enabled);if(enabled)tone(me,580,true)};
+$('ping').onclick=()=>{if(!audio)sound(true);ping()};
+for(const [i,btn] of ['left','right'].entries())$(btn).onclick=()=>{if(!audio)sound(true);const b=beacons[i];pulse(b,b.color,b.freq)};
+function valid(p){return p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Number.isFinite(p.yaw)&&Math.abs(p.x)<=12&&Math.abs(p.z)<=7&&Math.abs(p.yaw)<=360&&Number.isSafeInteger(p.pulse)}
+function receive(who,p){
+  if(who===id||!valid(p)||!members.includes(who))return;
+  const old=peer.get(who);
+  if(old&&old.pulse!==p.pulse&&clock()-old.lastTone>360){pulse(p,colors[members.indexOf(who)%8]);old.lastTone=clock()}
+  peer.set(who,{x:p.x,z:p.z,yaw:p.yaw,pulse:p.pulse,t:clock(),lastTone:old?.lastTone||0});calls++;
+}
+function ack(n){
+  if(n===lastAck||!sent.has(n))return;
+  lastAck=n;delay=Math.round(clock()-sent.get(n));lastFrame=clock();
+}
+function roster(list){
+  members=list.slice(0,8);
+  for(const who of peer.keys())if(!members.includes(who))peer.delete(who);
+}
+function spawn(){
+  const k=members.indexOf(id);
+  me.x=(k%4-1.5)*1.8;me.z=k<4?2.6:-2.6;me.yaw=k<4?0:180;moveTo=null;
+}
+window.echoFrame=frame=>{
+  if(!desktop)return;
+  const p=frame.players;
+  if(!p){say('mode','正在连接房主…');return}
+  ack(frame.seq);
+  if(!p.length){say('mode','房间已满 · 上限 8 人');roster([id]);return}
+  const fresh=id!==frame.id; id=frame.id;roster(p.map(a=>a[0]));
+  if(fresh)spawn();
+  for(const [who,x,y,z,yaw,n] of p) receive(who,{x,z,yaw,pulse:n});
+  say('mode','桌面端 · P2P 房间');
+  say('voice',!frame.voice?'未加入频道':frame.deaf?'已关闭收听':frame.muted?'麦克风已静音':frame.spatial?'空间语音已连接':'已连接 · 普通语音');
+  say('voiceTip',frame.voice?'从客户端控制麦克风、耳机与空间模式。':'在桌面端左侧选择同一语音频道。');
+  say('guide','同一服务器内运行相同版本的队友会自动出现。');
+};
+if(desktop){say('mode','正在连接客户端…');say('guide','请先在桌面端创建或加入联机房间。')}
+
+function ticket(){
+  return new Promise((resolve,reject)=>{
+    const port=new MessageChannel();
+    const timer=setTimeout(()=>{port.port1.close();reject(Error('请从 Games Hub 试玩页打开并登录'))},8000);
+    port.port1.onmessage=({data})=>{clearTimeout(timer);port.port1.close();data.ok?resolve(data):reject(Error(data.error||'联机票据申请失败'))};
+    parent.postMessage({type:'games-hub:multiplayer-ticket'},'*',[port.port2]);
+  })
+}
+const errors={room_full:'房间已满',room_not_found:'找不到房间',invalid_capacity:'站点需要更新到支持 8 人的版本',invalid_ticket:'票据已过期，请重新连接'};
+function lobby(msg=''){
+  say('info',msg);$('roomRow').hidden=!room;$('create').hidden=$('joinRow').hidden=!!room;
+  $('create').disabled=$('join').disabled=connecting;say('code',room);
+  say('mode',room?'网页版 · 已联机':'网页版 · 未入房');
+}
+function quit(msg){
+  const old=webSocket;webSocket=null;old?.close();room='';id='local';voiceState=null;connecting=false;
+  roster([id]);delay=null;say('voice','未连接');lobby(msg);
+}
+async function connect(command){
+  if(connecting||room)return;
+  connecting=true;lobby('正在连接…');
+  try{
+    const t=await ticket();
+    const ws=webSocket=new WebSocket(t.url);
+    const send=obj=>ws.send(JSON.stringify(obj));
+    ws.onopen=()=>send({type:'connect',ticket:t.ticket});
+    ws.onclose=()=>{if(ws===webSocket)quit('连接已关闭，请重新加入')};
+    ws.onmessage=event=>{
+      if(webSocket!==ws)return;
+      const m=JSON.parse(event.data);
+      switch(m.type){
+        case 'ready':id=m.player_id;send(command);break;
+        case 'room':{
+          const fresh=!room;room=m.code;roster(m.members);connecting=false;
+          if(fresh)spawn();lobby('把房间码发给同一作品的玩家。');break;
+        }
+        case 'message':{
+          const p=m.payload;if(p?.app!=='echo1')break;
+          if(m.from===id)ack(p.seq);else receive(m.from,p);break;
+        }
+        case 'error':quit(errors[m.code]||'连接失败 · '+m.code);break;
+        case 'left':quit('已离开房间');break;
+      }
+    };
+    setTimeout(()=>{if(webSocket===ws&&connecting)quit('连接超时，请重试')},10000);
+  }catch(e){quit(e.message)}
+}
+if(web){
+  $('lobby').hidden=false;lobby();
+  $('create').onclick=()=>connect({type:'create',max_players:8,public:false});
+  $('join').onclick=()=>{const code=$('joinCode').value.trim().toUpperCase();if(!/^[A-Z2-9]{8}$/.test(code))return lobby('请输入 8 位房间码');connect({type:'join',code})};
+  $('leave').onclick=()=>quit('已离开房间');
+  say('guide','输入同一房间码，最多 8 名玩家。');
+  say('voiceTip','入房后在试玩页选择加入语音，再按需开麦。');
+  addEventListener('message',e=>{
+    if(e.source!==parent||e.data?.type!=='games-hub:voice-state')return;
+    voiceState=e.data;
+    say('voice',voiceState.joined?(voiceState.mic?'空间语音已开麦':'空间语音 · 仅收听'):'未加入房间语音');
+  });
+}
+function sendVoice(){
+  if(!web||!voiceState?.spatial||voiceState.player_id!==id||voiceState.code!==room)return;
+  const a=me.yaw*rad;
+  parent.postMessage({type:'games-hub:voice',player_id:id,code:room,spatial:{
+    panningModel:'HRTF',distanceModel:'inverse',refDistance:2,maxDistance:40,rolloffFactor:1,
+    listener:{position:[me.x,0,me.z],forward:[-Math.sin(a),0,-Math.cos(a)],up:[0,1,0]},
+    peers:Object.fromEntries([...peer].map(([k,p])=>[k,{position:[p.x,0,p.z]}]))
+  }},'*');
+}
+setInterval(()=>{
+  const t=clock();
+  if(desktop||room){
+    const pose={x:+me.x.toFixed(3),y:0,z:+me.z.toFixed(3),yaw:+me.yaw.toFixed(1)};
+    seq=(seq+1)>>>0;sent.set(seq,t);if(sent.size>160)sent.delete(sent.keys().next().value);
+    if(desktop)window.ipc.postMessage(JSON.stringify({pose,seq,pulse:me.pulse}));
+    else if(webSocket?.readyState===1&&webSocket.bufferedAmount<8192){
+      webSocket.send(JSON.stringify({type:'send',payload:{app:'echo1',...pose,seq,pulse:me.pulse}}));
+      sendVoice();
+    }
+    if(t-lastFrame>3500){
+      delay=null;
+      if(desktop){say('mode','客户端连接中断 · 请从房间重新启动');say('voice','状态未知');roster([id])}
+    }
+  }
+  for(const [k,p] of peer)if(t-p.t>3000)peer.delete(k);
+},66);
+
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(!['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','Space','ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(e.code))return;
+  if(e.code==='Space'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return;
+  e.preventDefault();held.add(e.code);
+  if(e.code==='Space'&&!e.repeat){if(!audio)sound(true);ping()}
+  else if(e.code!=='Space')moveTo=null;
+});
+addEventListener('keyup',e=>held.delete(e.code));addEventListener('blur',()=>held.clear());
+let W,H,S,ox,oz,px;
+function resize(){
+  W=canvas.clientWidth;H=canvas.clientHeight;px=Math.min(2,devicePixelRatio||1);
+  canvas.width=W*px;canvas.height=H*px;S=Math.max(1,Math.min((W-43)/24,(H-113)/14));ox=W/2;oz=H/2+15;
+}
+new ResizeObserver(resize).observe(canvas);resize();
+canvas.onpointerdown=e=>{
+  document.activeElement?.blur();
+  const r=canvas.getBoundingClientRect();
+  moveTo={x:clip((e.clientX-r.left-ox)/S,-11.2,11.2),z:clip((e.clientY-r.top-oz)/S,-6,6)};
+};
+function walk(dt){
+  const key=(k,alt)=>Number(held.has('Key'+k)||held.has('Arrow'+alt));
+  let dx=key('D','Right')-key('A','Left'),dz=key('S','Down')-key('W','Up');
+  if(moveTo){dx=moveTo.x-me.x;dz=moveTo.z-me.z}
+  const l=Math.hypot(dx,dz),turn=key('Q')-key('E');
+  if(l>.04){
+    const step=Math.min(5*dt,l);
+    me.x=clip(me.x+step*dx/l,-11.2,11.2);me.z=clip(me.z+step*dz/l,-6,6);
+    if(!turn)me.yaw=Math.atan2(-dx,-dz)/rad;
+  }else moveTo=null;
+  me.yaw=(me.yaw+turn*130*dt+540)%360-180;
+}
+function players(){return [[id,me],...peer]}
+function objective(t){
+  const lights=beacons.map(b=>players().some(([,p])=>Math.hypot(b.x-p.x,b.z-p.z)<=1.95));
+  const n=lights.filter(Boolean).length;
+  if(n===2){if(!started)started=t;
+    if(!won&&t-started>=2000){won=true;beacons.forEach(b=>pulse(b,b.color,b.freq))}
+  }else{won=false;started=0}
+  say('lit',n+' / 2');say('objective',won?'双声标同步成功':'点亮双声标');
+  say('task',won?'离开圆环，再试一轮':started?'保持 '+((2000-t+started)/1000).toFixed(1)+' 秒':peer.size?'各站一个声标':'等待队友');
+  return lights;
+}
+function list(t){
+  const fragment=document.createDocumentFragment();
+  for(const [who,p] of players().sort(([a],[b])=>members.indexOf(a)-members.indexOf(b))){
+    const k=members.indexOf(who),row=document.createElement('div'),dot=document.createElement('i'),d=document.createElement('span');
+    row.className='member';dot.style.color=colors[k]||colors[0];
+    d.textContent=who===id?'YOU':Math.hypot(p.x-me.x,p.z-me.z).toFixed(1)+' m';
+    const prefix=document.createElement('b');prefix.textContent='玩家';
+    row.append(dot,prefix,String(k+1).padStart(2,'0'),d);fragment.append(row)
+  }
+  $('members').replaceChildren(fragment);
+  say('count',(1+peer.size)+' / 8');say('position','X '+me.x.toFixed(1)+'   Z '+me.z.toFixed(1));
+  say('heading',Math.round((360-me.yaw)%360)+'°');
+  if(t-prevStats>980){
+    const scale=1000/(t-prevStats);
+    say('stats',Math.round(frames*scale)+' FPS · '+Math.round(calls*scale)+' RX/s · '+(delay==null?'—':delay+' ms'));
+    prevStats=t;frames=0;calls=0;
+  }
+}
+setInterval(()=>list(clock()),170);list(clock());
+function disc(x,z,r,fill,stroke,w=1){
+  ctx.beginPath();ctx.arc(x,z,r,0,TAU);
+  if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke()}
+}
+function path(points,color,width=1,fill=false){
+  ctx.beginPath();points.forEach(([x,z],i)=>i?ctx.lineTo(x,z):ctx.moveTo(x,z));
+  if(fill){ctx.closePath();ctx.fillStyle=color;ctx.fill()}else{ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()}
+}
+function label(s,x,z,f,color){
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=color;ctx.font='bold '+f+'px Consolas, sans-serif';ctx.fillText(s,x,z)
+}
+function water(t){
+  const g=ctx.createRadialGradient(0,0,0,0,0,Math.max(W,H)*.68);
+  g.addColorStop(0,'#164653');g.addColorStop(.68,'#0f2c3c');g.addColorStop(1,'#0c1e2a');
+  ctx.fillStyle=g;ctx.fillRect(-ox,-oz,W,H);
+  for(let line=0;line<6;line++){
+    for(const side of [-1,1]){
+      const trail=[];
+      for(let k=0;k<=60;k++){
+        const a=(k-30)*.5;
+        trail.push([a*S,side*(7.1+Math.sin(a*.65+side)*.55+Math.cos(a*1.3+line*.1)*.18+line*.42)*S]);
+      }
+      path(trail,'#5293a026')
+    }
+  }
+  ctx.save();
+  ctx.beginPath();ctx.roundRect(-12*S,-6.8*S,24*S,13.6*S,1.35*S);ctx.clip();
+  for(let i=-11;i<=11;i++)path([[i*S,-7*S],[i*S,7*S]],i?'#72c1cd12':'#9cdee826');
+  for(let i=-6;i<=6;i++)path([[-12*S,i*S],[12*S,i*S]],i?'#72c1cd12':'#9cdee826');
+  for(let i=0;i<90;i++){
+    const x=(((i*59)%89)/89*24-12)*S,z=(((i*41)%83)/83*13-6.5)*S;
+    ctx.globalAlpha=.16+.09*Math.sin(i+t*.002);
+    path([[x-4,z],[x,z-1],[x+4,z]],'#9aece1');
+  }
+  ctx.globalAlpha=1;
+  ctx.setLineDash([4,6]);
+  for(let i=2;i<=12;i+=2)disc(me.x*S,me.z*S,i*S,null,'#8bd8db32');
+  ctx.setLineDash([]);
+  ctx.restore();
+  ctx.beginPath();ctx.roundRect(-12*S,-6.8*S,24*S,13.6*S,1.35*S);ctx.strokeStyle='#78cdd343';ctx.lineWidth=1.5;ctx.stroke();
+  for(let i=-10;i<=10;i+=2){
+    path([[i*S,-6.8*S],[i*S,-6.8*S+5]],'#92d7dc70');
+    path([[i*S,6.8*S],[i*S,6.8*S-5]],'#92d7dc70');
+  }
+  label('N',0,-6.21*S,12,'#9dd9db');label('S',0,6.21*S,11,'#709fa9');
+  path([[-.13*S,-5.73*S],[0,-5.95*S],[.13*S,-5.73*S]],'#9dd9db',1.5);
+}
+function beacon(b,on,t){
+  const c=b.color;
+  ctx.save();ctx.translate(b.x*S,b.z*S);
+  const wave=(t/2300+(b.key==='A'?0:.5))%1;
+  ctx.globalAlpha=1-wave;disc(0,0,(1.95+wave*1.6)*S,null,c+'55',1.4);ctx.globalAlpha=1;
+  disc(0,0,1.95*S,c+(on?'47':'0d'),c+(on?'ff':'a6'),on?3:1.4);
+  for(let i=0;i<36;i++){
+    const a=TAU*i/36,x=Math.cos(a)*S,y=Math.sin(a)*S;
+    path([[x*1.75,y*1.75],[x*1.86,y*1.86]],c+'87',1);
+  }
+  ctx.shadowBlur=on?32:16;ctx.shadowColor=c;
+  disc(0,0,.85*S,'#0a2231',c,2);ctx.shadowBlur=0;
+  if(!on)label(b.key,0,0,Math.max(16,S*.85),c);
+  label(b.key+'  '+b.freq+' Hz',0,-2.63*S,12,c);
+  if(on)label('● ON',0,2.5*S,12,c);
+  ctx.restore()
+}
+function render(t){
+  frames++;walk(Math.min((t-(render.prev||t))/1000,.08));render.prev=t;
+  const lit=objective(t);
+  ctx.setTransform(px,0,0,px,ox*px,oz*px);water(t);
+  beacons.forEach((b,i)=>beacon(b,lit[i],t));
+  if(moveTo)disc(moveTo.x*S,moveTo.z*S,.23*S,null,'#f7fffb',1);
+  for(let i=ring.length-1;i>=0;i--){
+    const r=ring[i],a=(t-r.t)/1100;
+    if(a>1){ring.splice(i,1);continue}
+    ctx.globalAlpha=Math.max(0,1-a);
+    disc(r.x*S,r.z*S,(.4+Math.max(0,a)*6)*S,null,r.color,2);ctx.globalAlpha=1
+  }
+  for(const [who,p] of players().reverse()){
+    const k=members.indexOf(who),c=colors[k]||colors[0],x=p.x*S,z=p.z*S;
+    ctx.save();ctx.translate(x,z);ctx.rotate(-p.yaw*rad);
+    if(who===id){
+      ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,Math.min(3.7*S,85),-2.2,-.94);ctx.fillStyle=c+'1f';ctx.fill();
+      disc(0,0,18,null,c+'b5',1)
+    }
+    ctx.shadowColor=c;ctx.shadowBlur=13;
+    path([[0,-14],[10,10],[0,6],[-10,10]],c,1,true);
+    ctx.restore();
+    label(who===id?'YOU':String(k+1).padStart(2,'0'),x,z+26,11,c)
+  }
+  requestAnimationFrame(render)
+}
+requestAnimationFrame(render);
+</script>
+</html>

@@ -126,11 +126,17 @@ impl Installed {
         file.rewind()?;
         Ok(file)
     }
-    pub fn launch(&self, stop: &tokio_util::sync::CancellationToken) -> Result<Child> {
+    pub fn launch(
+        &self,
+        stop: &tokio_util::sync::CancellationToken,
+        link: &crate::spatial::Link,
+    ) -> Result<Child> {
         let path = self.path.canonicalize()?;
         let _lock = self.verified_file(&path)?;
         ensure!(!stop.is_cancelled(), "登录已结束");
         let child = Command::new(&path)
+            .env("GAMES_HUB_PORT", link.port.to_string())
+            .env("GAMES_HUB_TOKEN", link.token.to_string())
             .current_dir(path.parent().context("无法定位游戏目录")?)
             .spawn()?;
         Ok(child)
@@ -142,7 +148,7 @@ pub async fn receive(
     dir: &Path,
     build: Build,
     source: String,
-    progress: impl Fn(u64),
+    mut progress: impl FnMut(u64),
 ) -> Result<Installed> {
     build.validate()?;
     fs::create_dir_all(dir)?;

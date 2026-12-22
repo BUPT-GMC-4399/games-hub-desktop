@@ -9,6 +9,7 @@ mod mcp;
 #[cfg(test)]
 mod network_tests;
 mod room;
+mod spatial;
 mod tunnel;
 mod ui;
 mod voice;
@@ -113,6 +114,7 @@ enum Event {
     CatalogError(String),
     TransferError(String),
     Installed(Installed),
+    DraftSaved,
     Running(String),
     Ended(String, u64),
     Notice(String),
@@ -351,8 +353,21 @@ impl Desktop {
                     link.update(self.shared());
                 }
             }
+            Event::DraftSaved => {
+                self.progress = None;
+                self.note("已保存私人草稿。请在创作中心的「作品与反馈看板」补充信息并发布。");
+            }
             Event::Installed(game) => {
                 self.progress = None;
+                if let Some(remote) = self
+                    .catalog
+                    .games
+                    .iter()
+                    .find(|g| g.exe_hash() == Some(game.build.hash.as_str()))
+                    && self.prefs.stars.remove(&remote.slug)
+                {
+                    self.prefs.stars.insert(game.build.hash.clone());
+                }
                 self.featured = game.build.hash.clone();
                 self.prefs.install(game);
                 self.note("已加入游戏库，启动前请核对来源与哈希。");

@@ -12,6 +12,7 @@ struct Entry<'a> {
     summary: String,
     image: Option<&'a Arc<RenderImage>>,
     native: bool,
+    download: bool,
 }
 
 pub fn size_text(bytes: u64) -> String {
@@ -46,17 +47,44 @@ impl Desktop {
                         .unwrap_or_default()
                 ),
                 native: true,
-                image: None,
+                download: false,
+                image: self
+                    .catalog
+                    .games
+                    .iter()
+                    .find(|site| site.exe_hash() == Some(g.build.hash.as_str()))
+                    .and_then(|site| self.catalog.covers.get(&site.slug)),
             })
             .collect();
-        list.extend(self.catalog.games.iter().map(|g| Entry {
-            id: &g.slug,
-            name: &g.title,
-            info: format!("网页游戏  ·  {} 次游玩", g.play_count),
-            summary: g.summary.clone(),
-            native: false,
-            image: self.catalog.covers.get(&g.slug),
-        }));
+        list.extend(
+            self.catalog
+                .games
+                .iter()
+                .filter(|g| {
+                    !self
+                        .prefs
+                        .games
+                        .iter()
+                        .any(|installed| g.exe_hash() == Some(installed.build.hash.as_str()))
+                })
+                .map(|g| Entry {
+                    id: &g.slug,
+                    name: &g.title,
+                    info: if g.native() {
+                        format!(
+                            "Windows  ·  {}  ·  @{}",
+                            size_text(g.file_size_bytes),
+                            g.author_username
+                        )
+                    } else {
+                        format!("网页游戏  ·  {} 次游玩", g.play_count)
+                    },
+                    summary: g.summary.clone(),
+                    native: g.native(),
+                    download: g.native(),
+                    image: self.catalog.covers.get(&g.slug),
+                }),
+        );
         list
     }
     fn banner(&self, g: &Entry<'_>, width: f32, cx: &Cx) -> Div {
@@ -97,7 +125,9 @@ impl Desktop {
                     ),
             );
         }
-        let label = if self.running.contains(g.id) {
+        let label = if g.download {
+            "下载到本机"
+        } else if self.running.contains(g.id) {
             "游戏运行中"
         } else {
             "开始游戏"
@@ -162,7 +192,11 @@ impl Desktop {
                                 .px(px(22.))
                                 .bg(rgb(0x6453e7))
                                 .hover(|s| s.bg(rgb(0x695ae4)))
-                                .child(icon("play", 18., 0xffffff))
+                                .child(icon(
+                                    if g.download { "download" } else { "play" },
+                                    18.,
+                                    0xffffff,
+                                ))
                                 .child(title(label, 15.)),
                         )
                         .child(
@@ -204,7 +238,7 @@ impl Desktop {
         let query = self.search.read(cx).content.trim().to_lowercase();
         let mut games = self.entries();
         games.retain(|g|match self.filter{
-            Filter::All=>true,Filter::Native=>g.native,Filter::Stars=>self.prefs.stars.contains(g.id),Filter::Recent=>self.prefs.recent.iter().any(|s|s==g.id)
+            Filter::All=>true,Filter::Native=>g.native && !g.download,Filter::Stars=>self.prefs.stars.contains(g.id),Filter::Recent=>self.prefs.recent.iter().any(|s|s==g.id)
         }&&g.name.to_lowercase().contains(&query));
         if self.filter == Filter::Recent {
             games.sort_by_key(|g| self.prefs.recent.iter().position(|s| s == g.id));

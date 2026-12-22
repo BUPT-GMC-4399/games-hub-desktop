@@ -22,6 +22,7 @@ pub enum Action {
     Play(String),
     Launch,
     Import,
+    UploadDraft(String),
     Remove(String),
     Share(String),
     Fetch(u32, String),
@@ -130,6 +131,40 @@ impl Desktop {
                     ensure!(!self.running.contains(&id), "游戏已启动");
                     self.page(Page::Confirm, w, cx)?;
                     self.pending = Some(game);
+                } else if let Some(game) = self
+                    .catalog
+                    .games
+                    .iter()
+                    .find(|g| g.slug == id && g.native())
+                    .cloned()
+                {
+                    ensure!(self.progress.is_none(), "请等待当前传输完成");
+                    let session = self.portal.session()?;
+                    let bytes = game.file_size_bytes;
+                    let tx = self.tx.clone();
+                    let client = self.client.clone();
+                    let dir = self
+                        .prefs
+                        .download_dir
+                        .clone()
+                        .unwrap_or_else(|| self.root.join("Games"));
+                    self.progress = Some((0, bytes));
+                    self.note("正在下载 Windows 游戏，完成后可在本机库启动");
+                    self.job(async move {
+                        let mut last = 0;
+                        let res = game
+                            .download(hub::SITE, &client, session, &dir, move |n| {
+                                if n > last + 512 * 1024 {
+                                    last = n;
+                                    let _ = tx.try_send(Event::Progress(n, bytes));
+                                }
+                            })
+                            .await;
+                        Ok(match res {
+                            Ok(g) => Event::Installed(g),
+                            Err(e) => Event::TransferError(format!("下载失败，{e:#}")),
+                        })
+                    });
                 } else {
                     ensure!(
                         self.catalog.games.iter().any(|g| g.slug == id)
@@ -147,12 +182,16 @@ impl Desktop {
                 let game = self.pending.take().context("请选择游戏")?;
                 self.page(Page::Library, w, cx)?;
                 let tx = self.tx.clone();
+                let room = self.room.clone();
                 self.note("正在核对游戏文件…");
                 let stop = self.stop.clone();
                 self.job(async move {
                     let id = game.build.hash.clone();
-                    let mut child =
-                        tokio::task::spawn_blocking(move || game.launch(&stop)).await??;
+                    let link = crate::spatial::Link::open(room, id.clone()).await?;
+                    let (mut child, _link) = tokio::task::spawn_blocking(move || {
+                        game.launch(&stop, &link).map(|child| (child, link))
+                    })
+                    .await??;
                     tx.send(Event::Running(id.clone())).await?;
                     let time = Instant::now();
                     let status = tokio::task::spawn_blocking(move || child.wait()).await??;
@@ -162,6 +201,22 @@ impl Desktop {
                         "游戏异常结束 ({status})，可到 Bug 反馈频道提交问题"
                     );
                     Ok(Event::Notice("游戏已退出".into()))
+                });
+            }
+            UploadDraft(id) => {
+                ensure!(self.progress.is_none(), "请等待当前传输完成");
+                let game = self.local(&id)?;
+                let session = self.portal.session()?;
+                let client = self.client.clone();
+                self.progress = Some((0, 0));
+                self.note("正在上传私人草稿…");
+                self.job(async move {
+                    Ok(
+                        match hub::upload_draft(hub::SITE, client, session, game).await {
+                            Ok(_) => Event::DraftSaved,
+                            Err(e) => Event::TransferError(format!("上传失败，{e:#}")),
+                        },
+                    )
                 });
             }
             Import => {

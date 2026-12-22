@@ -93,6 +93,10 @@ impl Audio {
     pub fn has_audio(&self, id: u32) -> bool {
         self.tracks.lock().contains_key(&id)
     }
+    #[cfg(test)]
+    pub fn first_stereo_sample(&self, id: u32) -> Option<[f32; 2]> {
+        self.tracks.lock().get(&id)?.front().copied()
+    }
     pub fn clear(&self) {
         self.tracks.lock().clear();
     }

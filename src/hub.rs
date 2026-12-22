@@ -24,7 +24,118 @@ pub struct Game {
     pub like_count: u64,
     pub cover_url: Option<String>,
     pub file_size_bytes: u64,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub entry_file: String,
+    #[serde(default)]
+    pub author_username: String,
 }
+const SITE_EXE_LIMIT: u64 = 80 * 1024 * 1024;
+
+impl Game {
+    pub fn native(&self) -> bool {
+        self.kind == "windows_exe"
+    }
+
+    pub fn exe_hash(&self) -> Option<&str> {
+        self.entry_file
+            .strip_suffix(".exe")
+            .filter(|h| self.native() && h.len() == 64 && h.bytes().all(|v| v.is_ascii_hexdigit()))
+    }
+
+    pub async fn download(
+        &self,
+        site: &str,
+        client: &Client,
+        session: String,
+        dir: &Path,
+        progress: impl FnMut(u64),
+    ) -> Result<crate::library::Installed> {
+        use futures_util::TryStreamExt;
+        let hash = self.exe_hash().context("站点缺少有效的 EXE 指纹")?;
+        ensure!(
+            self.file_size_bytes <= SITE_EXE_LIMIT,
+            "站点文件超过 80 MiB 上限"
+        );
+        ensure!(!session.is_empty(), "请重新登录后下载");
+        let build = crate::library::Build {
+            title: self.title.clone(),
+            hash: hash.into(),
+            bytes: self.file_size_bytes,
+            version: hash[..8].into(),
+        };
+        build.validate()?;
+        let response = client
+            .get(format!("{site}/api/native/{}/{hash}", self.id))
+            .header(COOKIE, session)
+            .timeout(Duration::from_secs(600))
+            .send()
+            .await?;
+        ensure!(
+            response.status() == reqwest::StatusCode::OK,
+            "下载失败（{}），请登录或刷新目录",
+            response.status()
+        );
+        ensure!(
+            response.content_length().is_none_or(|n| n == build.bytes),
+            "站点文件长度已改变，请刷新目录"
+        );
+        let input = tokio_util::io::StreamReader::new(
+            response.bytes_stream().map_err(std::io::Error::other),
+        );
+        crate::library::receive(
+            input,
+            dir,
+            build,
+            format!("Games Hub · @{}", self.author_username),
+            progress,
+        )
+        .await
+    }
+}
+
+pub async fn upload_draft(
+    site: &str,
+    client: Client,
+    session: String,
+    game: crate::library::Installed,
+) -> Result<Game> {
+    ensure!(!session.is_empty(), "登录已过期");
+    let build = game.build.clone();
+    ensure!(
+        build.bytes <= SITE_EXE_LIMIT,
+        "站点独立 EXE 上限为 80 MiB，较大文件可通过房间分享"
+    );
+    let file = tokio::task::spawn_blocking(move || game.verified_file(&game.path)).await??;
+    let part = multipart::Part::stream_with_length(tokio::fs::File::from_std(file), build.bytes)
+        .file_name("game.exe")
+        .mime_str("application/octet-stream")?;
+    let form = multipart::Form::new()
+        .text("title", build.title)
+        .text("status", "draft")
+        .text("summary", format!("Windows · v{}", build.version))
+        .part("game_file", part);
+    let res = client
+        .post(format!("{site}/api/games"))
+        .header(COOKIE, session)
+        .multipart(form)
+        .timeout(Duration::from_secs(600))
+        .send()
+        .await?;
+    ensure!(
+        res.status() == reqwest::StatusCode::OK,
+        "站点未接受 EXE（{}），请确认服务器已升级并检查文件",
+        res.status()
+    );
+    let saved: Game = res.json().await?;
+    ensure!(
+        saved.exe_hash() == Some(&build.hash),
+        "站点返回的指纹不匹配，请在看板检查草稿"
+    );
+    Ok(saved)
+}
+
 #[derive(Deserialize)]
 struct Page {
     items: Vec<Game>,
@@ -503,6 +614,55 @@ pub fn local_accounts() -> Result<Accounts> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires a disposable Games Hub server on ECHO_TEST_PORT and release Echo Bay"]
+    async fn native_round_trip() -> Result<()> {
+        use crate::library::{Build, Installed};
+        let port = std::env::var("ECHO_TEST_PORT")?.parse::<u16>()?;
+        let site = format!("http://127.0.0.1:{port}");
+        let http = client()?;
+        let account = authenticate(
+            &http,
+            &site,
+            SignIn::Password {
+                username: format!("echo{}", &Uuid::new_v4().simple().to_string()[..10]),
+                password: Uuid::new_v4().to_string(),
+                register: true,
+            },
+        )
+        .await?
+        .context("registration failed")?;
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/release/echo-bay.exe");
+        let build = Build::inspect(&path, "回声湾".into(), "1.0".into())?;
+        let local = Installed {
+            build: build.clone(),
+            path,
+            source: "test".into(),
+        };
+        let session = account.session;
+        let game = upload_draft(&site, http.clone(), session.clone(), local).await?;
+        let out = tempfile::tempdir()?;
+        assert!(
+            game.download(&site, &http, session.clone(), out.path(), |_| {})
+                .await
+                .is_err()
+        );
+        http.patch(format!("{site}/api/games/{}", game.slug))
+            .header(COOKIE, &session)
+            .multipart(multipart::Form::new().text("status", "published"))
+            .send()
+            .await?
+            .error_for_status()?;
+        let saved = game
+            .download(&site, &http, session, out.path(), |_| {})
+            .await?;
+        assert_eq!(saved.build.hash, build.hash);
+        assert_eq!(saved.build.bytes, build.bytes);
+        saved.verified_file(&saved.path)?;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn external_browser_callback_creates_and_verifies_an_independent_session() -> Result<()> {
         let accounts = local_accounts()?;

@@ -323,7 +323,7 @@ impl Desktop {
                         ))
                     })),
             )
-            .child(t.muted("点击加入会启用麦克风。游戏可在设置中通过本机位置接口接入空间语音。"))
+            .child(t.muted("点击加入会启用麦克风。从客户端启动的适配游戏可自动同步角色位置。"))
             .child(section("UDP 游戏联机"));
         let port = self.room.tunnel.lock().as_ref().map(|t| t.port);
         body = if let Some(port) = port {
@@ -408,7 +408,7 @@ impl Desktop {
             .gap(px(14.))
             .child(section("Windows 构建"))
             .child(
-                t.muted("选择独立 EXE 并填写版本号。导入后可在当前服务器发布、下架或移出本地库。"),
+                t.muted("选择独立 EXE 并填写版本号。导入后可上传站点草稿（80 MiB 内），也可仅分享给房间成员。"),
             )
             .child(
                 row()
@@ -436,6 +436,17 @@ impl Desktop {
                                 t.muted(format!("{}  ·  {}", size_text(b.bytes), &b.hash[..12]))
                                     .truncate(),
                             ),
+                    )
+                    .child(
+                        btn(
+                            format!("draft-{}", b.hash),
+                            "上传到 Games Hub，默认仅作者可见",
+                            Action::UploadDraft(b.hash.clone()),
+                            cx,
+                        )
+                        .bg(rgb(t.raised))
+                        .hover(move |s| s.bg(rgb(t.hover)))
+                        .child("上传草稿"),
                     )
                     .child(
                         btn(
@@ -468,13 +479,13 @@ impl Desktop {
         body = body
             .child(section("Games Hub 作品"))
             .child(t.muted(
-                "上传 HTML 或 ZIP，管理草稿、发布版本和 GitHub Release，在看板中查看玩家反馈。",
+                "上传 HTML、ZIP 或 EXE，管理草稿、发布版本和 GitHub Release，在看板中查看玩家反馈。",
             ))
             .child(
                 row()
                     .gap_3()
                     .child(primary(
-                        "上传网页游戏",
+                        "上传游戏",
                         Action::Web("/manage/games/new".into()),
                         cx,
                     ))
@@ -521,7 +532,36 @@ impl Desktop {
             ),
             Page::Confirm => {
                 if let Some(g) = &self.pending {
+                    let state = self.room.state.read();
+                    let active = state
+                        .members
+                        .get(&self.room.id)
+                        .and_then(|m| m.voice.as_ref());
+                    let mut voice = row().gap_3().flex_wrap();
+                    for name in &state.server.voice {
+                        voice = voice.child(
+                            btn(
+                                format!("launch-voice-{name}"),
+                                "加入或退出频道语音",
+                                Action::Voice(name.clone()),
+                                cx,
+                            )
+                            .bg(rgb(if Some(name) == active {
+                                t.selected
+                            } else {
+                                t.raised
+                            }))
+                            .child(icon("mic", 16., t.accent))
+                            .child(if Some(name) == active {
+                                format!("已加入 · {name}")
+                            } else {
+                                format!("加入 {name}")
+                            }),
+                        );
+                    }
                     form=form.child(title(format!("{}   v{}",g.build.title,g.build.version),19.))
+                        .child(t.muted("加入频道会启用麦克风。支持空间语音的游戏会同步角色坐标和朝向。"))
+                        .child(voice)
                         .child(t.muted(format!("来源  ·  {}",g.source)))
                         .child(div().child(g.path.to_string_lossy().to_string()))
                         .child(t.muted(format!("SHA-256   {}",g.build.hash)))

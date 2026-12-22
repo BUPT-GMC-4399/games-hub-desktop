@@ -21,7 +21,7 @@
 此功能需要 [Games Hub 后端的桌面授权接口](https://github.com/BUPT-GMC-4399/games-hub/pull/55)。当 `/api/auth/config` 返回 `desktop_github_enabled: true` 时，客户端会打开浏览器。旧版站点仍可使用账号密码登录。浏览器授权经过原站 GitHub 回调，随后将一次性授权码发送到桌面端临时监听的 `127.0.0.1` 随机端口。桌面端通过 `POST /api/auth/desktop/exchange` 提交授权码和 PKCE 验证值，获取独立会话。无需读取系统浏览器的 Cookie。
 
 - **玩家** 在游戏库里搜索、收藏或筛选最近玩过的作品。点击封面后用「开始游戏」进入网页游戏，或用「添加游戏」选择本机 EXE。客户端会记录本机游戏时长。
-- **开发者** 在「创作中心」发布 Windows 测试版，或通过「上传网页游戏」进入原站的 HTML / ZIP 上传流程。通过「作品与反馈看板」管理草稿、版本和反馈。
+- **开发者** 在「创作中心」导入独立 EXE 后，可上传站点草稿或分享给房间成员。「上传游戏」也支持 HTML 和 ZIP。通过「作品与反馈看板」管理草稿、版本和反馈。
 - **管理员** 登录后可从「创作中心 → 站点管理」进入原站后台，管理用户权限与 GitHub 设置。实际权限由 Games Hub 后端判定。
 
 通过「设置 → 账户与外观」管理账号或退出登录。频道使用 Games Hub 显示名。客户端每 30 秒向服务端复核会话，退出登录、会话失效或验证失败都会返回登录页并关闭联机、语音和 MCP。网络恢复后可重试验证。已在 Windows 中运行的独立游戏会继续运行。
@@ -49,6 +49,20 @@
 
 **隐私**　邀请码包含连接地址和入房凭据。请仅分享给信任的队友。成员显示名由客户端提供，不能用于核验账号身份。新成员可以看到房主保留的最近 100 条文字消息，所有频道合计保存 100 条。
 
+## 回声湾 · 2–8 人联机基准
+
+[回声湾](examples/echo/README.md) 用 JavaScript、Canvas 和 Web Audio 实现。Windows 版和网页版共用[同一份游戏代码](examples/echo/index.html)。在桌面端加入同一房间，导入包内同一份 `EchoBay.exe`，在启动确认页加入同一语音频道。进入游戏后点「启用音效」，用耳机听队友说话和发送声呐。按 Q / E 转身，或用 WASD 靠近队友，比较左右声道与音量。两人分站 A、B 圆环保持 2 秒即可过关。
+
+![回声湾网页版在测试站点的八人房间，双声标已同步，右侧显示玩家距离和音频控制](docs/screenshots/echo.png)
+
+图中使用 8 个隔离的测试会话。网页端使用站点房间码，桌面端按 P2P 房间和 EXE 的 SHA-256 匹配。两个房间独立。双击独立文件可单人练习，联机请先入房再从游戏库启动。
+
+## 发布和下载 Windows 作品
+
+在支持 EXE 分发的 Games Hub 上，创作者可以上传单个不超过 80 MiB 的 Windows EXE。在「创作中心」点击「上传草稿」，再到「作品与反馈看板」补充介绍和封面并发布。玩家登录后，可在[站点作品页](docs/screenshots/native.png)下载，或在[桌面游戏库](docs/screenshots/windows.png)选中游戏，点「下载到本机」。下载完成后点「开始游戏」，在[启动确认页](docs/screenshots/launch.png)核对来源和指纹，按需加入频道。加入频道会启用麦克风。
+
+站点通过 `/api/native/{id}/{sha256}` 提供当前已发布版本。旧版站点仍可使用本机导入和房间分享。任意 EXE 都可配合频道通话，游戏内的距离、朝向和位置同步需要游戏接入[本机位置接口](#空间语音与-mcp)或[启动时的游戏接口](examples/echo/README.md)。
+
 ## 分发测试版与反馈 Bug
 
 1. 在「创作中心」填写版本号，点「导入 EXE」。省略版本号时使用 `1.0.0`。支持单个独立运行的 Windows EXE，最大 8 GiB。依赖外置 DLL 或资源目录的游戏需要先由开发者打包成独立文件。
@@ -69,7 +83,7 @@
 | `POST /position` | 游戏上报自己的坐标和朝向，成功返回 HTTP 204。 |
 | `POST /mcp` | 无状态 Streamable HTTP，使用 MCP 2025-06-18 和 JSON-RPC。提供只读工具 `list_library`、`room_status`、`list_builds`。 |
 
-各玩家的游戏应使用同一套坐标单位，随移动更新自身位置。朝向 `yaw` 单位为度，0 面向 +Z，90 面向 +X。相距 6 个单位时音量增益减半。位置随语音帧发送。关闭空间音频会停用本机的方位和距离混音。
+各玩家的游戏应使用同一套坐标单位，随移动更新自身位置。回声湾采用右手坐标系，`yaw` 单位为度，0 面向 −Z，90 面向 −X。相距 6 个单位时音量增益减半。位置随语音帧发送。关闭空间音频会停用本机的方位和距离混音。
 
 以下 PowerShell 示例假定当前进程已设置临时环境变量 `GAMES_HUB_TOKEN`。
 
@@ -88,7 +102,7 @@ MCP 客户端可使用 `http://127.0.0.1:47631/mcp`，配置相同的 Bearer 请
 | --- | --- |
 | 桌面窗口 | Rust 和 GPUI 绘制游戏库、频道、设置和版本管理。构建时从 [SVG](assets/mark.svg) 生成多尺寸 Windows 图标。 |
 | 站点 | [Games Hub 后端](https://github.com/BUPT-GMC-4399/games-hub) 提供目录、账号、GitHub OAuth、网页作品、站点反馈和后台管理。原站会话保存在独立 WebView2 配置中。 |
-| 玩家联机 | [房间](src/room.rs) 管理邀请、频道和下载，[语音](src/voice.rs) 处理采集与混音，[UDP](src/tunnel.rs) 转发游戏数据。EXE 由房间分发，原站无需新增存储接口。 |
+| 玩家联机 | [房间](src/room.rs) 管理邀请、频道和下载，[语音](src/voice.rs) 处理采集与混音，[UDP](src/tunnel.rs) 转发游戏数据。[游戏接口](src/spatial.rs)传递玩家坐标和声呐事件。EXE 可从站点下载或由房间分发。 |
 | 本机 | `%LOCALAPPDATA%\GamesHubDesktop` 下的 `library.json` 保存本机路径、收藏、最近游玩、偏好和自建服务器历史。默认下载目录为 `Games`，网页配置目录为 `WebProfile`。 |
 
 ## 构建与打包
@@ -105,9 +119,9 @@ cargo test --locked
 .\tools\package.ps1
 ```
 
-[打包脚本](tools/package.ps1) 生成 `dist/GamesHub.exe`、`dist/GamesHub.exe.sha256` 和 `dist/GamesHub-win-x64.zip`。便携包包含程序、校验文件、快速开始和 GPUI 许可。
+[打包脚本](tools/package.ps1) 生成 `dist/GamesHub.exe`、`dist/GamesHub.exe.sha256` 和 `dist/GamesHub-win-x64.zip`。便携包包含桌面程序、`EchoBay.exe`、`EchoBay.html`、两个 EXE 的校验文件、快速开始和 GPUI 许可。
 
-测试使用本机独立节点、合成语音帧和无窗口 EXE 样例。带 `capture` 功能的隐藏窗口测试使用临时 WebView2 配置和本机 Poem 测试账号服务，验证错误密码、登录、注册、退出与服务端撤销会话。测试通过独立 HTTP 客户端模拟系统浏览器的授权返回。截图使用测试账号和原站公开游戏目录。发布包不包含该测试服务。
+测试使用本机独立节点、合成语音帧和无窗口 EXE 样例。带 `capture` 功能的隐藏窗口测试使用临时 WebView2 配置和本机 Poem 测试账号服务，验证错误密码、登录、注册、退出与服务端撤销会话。测试通过独立 HTTP 客户端模拟系统浏览器的授权返回。截图使用测试账号、原站公开游戏目录和本机模拟的 Windows 作品。发布包不包含该测试服务。
 
 ## 参考
 

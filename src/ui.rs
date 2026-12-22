@@ -568,10 +568,11 @@ impl Render for Desktop {
             }
             if let Some((n, total)) = self.progress {
                 content = content.child(
-                    t.muted(format!(
-                        "正在下载  {:.1}%",
-                        n as f64 * 100. / total.max(1) as f64
-                    ))
+                    t.muted(if total == 0 {
+                        "正在上传私人草稿…".into()
+                    } else {
+                        format!("文件传输  {:.1}%", n as f64 * 100. / total as f64)
+                    })
                     .px(px(24.))
                     .py(px(4.)),
                 );
@@ -722,7 +723,6 @@ pub async fn capture(
         ("settings", Page::Settings, true),
         ("chat", Page::Chat, false),
         ("lobby", Page::Lobby, false),
-        ("studio", Page::Studio, false),
         ("create", Page::AddServer, false),
         ("narrow", Page::Library, true),
         ("narrow-settings", Page::Settings, false),
@@ -734,6 +734,56 @@ pub async fn capture(
             app.update(cx, |a, cx| {
                 a.page = p;
                 a.prefs.light = light;
+                cx.notify();
+            })
+        })?;
+        save(cx, name)?;
+    }
+    // Synthetic entries exercise the EXE screens without launching a program or publishing a game.
+    size_capture(handle, cx, 1400, 920)?;
+    handle.update(cx, |_, _, cx| {
+        app.update(cx, |a, cx| {
+            let hash = "ab".repeat(32);
+            a.catalog.games.insert(
+                0,
+                crate::hub::Game {
+                    id: uuid::Uuid::nil(),
+                    slug: "echo-bay".into(),
+                    title: "回声湾".into(),
+                    summary: "2–8 人协作。听声辨位，与队友同时点亮两个声标。".into(),
+                    tags: vec![],
+                    play_count: 0,
+                    like_count: 0,
+                    cover_url: None,
+                    file_size_bytes: 900_000,
+                    kind: "windows_exe".into(),
+                    entry_file: format!("{hash}.exe"),
+                    author_username: "pilot".into(),
+                },
+            );
+            a.featured = "echo-bay".into();
+            a.page = Page::Library;
+            a.pending = Some(crate::library::Installed {
+                build: crate::library::Build {
+                    title: "回声湾".into(),
+                    version: "0.1.0".into(),
+                    hash,
+                    bytes: 900_000,
+                },
+                path: r"C:\Games\EchoBay.exe".into(),
+                source: "Games Hub · @pilot".into(),
+            });
+            cx.notify();
+        })
+    })?;
+    save(cx, "windows")?;
+    for (p, name) in [(Page::Studio, "studio"), (Page::Confirm, "launch")] {
+        handle.update(cx, |_, _, cx| {
+            app.update(cx, |a, cx| {
+                a.page = p;
+                if p == Page::Studio {
+                    a.prefs.install(a.pending.clone().unwrap());
+                }
                 cx.notify();
             })
         })?;

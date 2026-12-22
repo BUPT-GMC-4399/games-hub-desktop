@@ -149,6 +149,7 @@ pub struct Room {
     next: AtomicU32,
     files: RwLock<BTreeMap<String, Installed>>,
     pub audio: Arc<Audio>,
+    pub stage: Mutex<crate::spatial::Stage>,
     pub tunnel: Mutex<Option<crate::tunnel::Tunnel>>,
     token: Uuid,
     endpoint: Mutex<Option<Endpoint>>,
@@ -176,6 +177,7 @@ impl Room {
             next: AtomicU32::new(1),
             files: Default::default(),
             audio: Default::default(),
+            stage: Default::default(),
             tunnel: Default::default(),
             token: Uuid::new_v4(),
             endpoint: Default::default(),
@@ -465,6 +467,7 @@ impl Room {
                     match data[0]{
                         VOICE=>self.route_voice(from,&data[5..]),
                         GAME=>if let Some(t)=self.tunnel.lock().as_ref(){let _=t.input.try_send((from,data.slice(5..)));},
+                        crate::spatial::UPDATE | crate::spatial::SNAPSHOT=>self.game_packet(data[0],from,&data[5..]),
                         _=>{}
                     }
                 },
