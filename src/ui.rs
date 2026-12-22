@@ -1,4 +1,5 @@
 mod library;
+mod login;
 mod pages;
 
 use crate::{Desktop, Filter, Page, actions::Action, input::TextInput};
@@ -78,6 +79,9 @@ fn hint(s: impl Into<SharedString>, color: u32) -> Div {
 }
 fn icon(name: &str, size: f32, color: u32) -> gpui::Svg {
     let path = match name {
+        "git" => {
+            "M6 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 1 0 0 5 M6 22a2.5 2.5 0 1 0 0-5 2.5 2.5 0 1 0 0 5 M18 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 1 0 0 5 M6 7v10M18 8q0 5-6 5t-6 4"
+        }
         "library" => "M3 4h4v16H3z M11 4v16 M15 5l4-1 3 15-4 1z",
         "plus" => "M12 5v14M5 12h14",
         "chat" => "M5 4h14q2 0 2 2v9q0 2-2 2H10l-6 4v-4q-1 0-1-2V6q0-2 2-2zM8 9h8M8 13h4",
@@ -460,14 +464,7 @@ impl Desktop {
                                 col()
                                     .min_w_0()
                                     .child(title(name, 13.).truncate())
-                                    .child(hint(
-                                        if self.account.is_some() {
-                                            "已登录"
-                                        } else {
-                                            "访客"
-                                        },
-                                        t.sub,
-                                    )),
+                                    .child(hint("已登录", t.sub)),
                             ),
                     )
                     .child(
@@ -538,14 +535,7 @@ impl Desktop {
             .max_w(px(164.))
             .hover(move |b| b.bg(rgb(t.hover)))
             .child(icon("users", 16., t.sub))
-            .child(
-                div().truncate().child(
-                    self.account
-                        .as_ref()
-                        .map(|u| u.display_name.clone())
-                        .unwrap_or_else(|| "登录 / 注册".into()),
-                ),
-            ),
+            .child(div().truncate().child(self.account.display_name.clone())),
         )
     }
 }
@@ -557,9 +547,7 @@ impl Render for Desktop {
             Page::Library => self.library(w, cx),
             Page::Chat => self.chat(w, cx),
             Page::Portal => {
-                if let Some(view) = &self.portal {
-                    let _ = view.bounds(w, Self::left(w), Self::TOP);
-                }
+                let _ = self.portal.bounds(w, Self::left(w), Self::TOP);
                 div()
             }
             _ => self.panel(w, cx),
@@ -616,23 +604,87 @@ impl Render for Desktop {
 
 #[cfg(feature = "capture")]
 pub async fn capture(
-    handle: gpui::WindowHandle<Desktop>,
+    handle: gpui::WindowHandle<crate::auth::Gate>,
     cx: &mut gpui::AsyncApp,
 ) -> anyhow::Result<()> {
     use gpui::AppContext;
-    // Exercise the regular startup, catalog events and embedded account view in
-    // an isolated profile before capturing either theme.
+    use gpui::EntityInputHandler;
+    let save = |cx: &mut gpui::AsyncApp, name: &str| -> anyhow::Result<()> {
+        let image = cx.update_window(handle.into(), |_, w, cx| {
+            w.refresh();
+            w.draw(cx).clear(cx);
+            w.render_to_image()
+        })??;
+        anyhow::ensure!(
+            image.width() >= 900 && image.height() >= 600,
+            "invalid render size"
+        );
+        image.save(format!("target/capture/{name}.png"))?;
+        Ok(())
+    };
     size_capture(handle, cx, 1400, 920)?;
+    handle.update(cx, |gate, _, _| -> anyhow::Result<()> {
+        anyhow::ensure!(gate.capture && gate.desktop.is_none() && !gate.busy);
+        let portal = gate.portal.as_ref().expect("WebView2");
+        anyhow::ensure!(portal.session()?.is_empty());
+        anyhow::ensure!(portal.open("/play/test").is_err());
+        anyhow::ensure!(!gate.root.join("library.json").exists());
+        Ok(())
+    })??;
+    save(cx, "login")?;
+    size_capture(handle, cx, 980, 640)?;
+    handle.update(cx, |g, _, cx| {
+        g.register = true;
+        cx.notify()
+    })?;
+    save(cx, "register")?;
+    size_capture(handle, cx, 1400, 920)?;
+    // Only the temporary, hidden capture profile uses the loopback auth fixture.
+    let submit = |cx: &mut gpui::AsyncApp, password: &str| -> anyhow::Result<()> {
+        handle.update(cx, |g, w, cx| {
+            for (field, value) in [(&g.username, "test_user"), (&g.password, password)] {
+                field.update(cx, |f, cx| {
+                    f.reset(w, cx);
+                    f.replace_text_in_range(None, value, w, cx);
+                });
+            }
+            g.password.update(cx, |field, cx| {
+                let text =
+                    field.text_for_range(0..password.encode_utf16().count(), &mut None, w, cx);
+                assert_eq!(
+                    text.as_deref(),
+                    Some("•".repeat(password.encode_utf16().count()).as_str())
+                );
+            });
+            g.submit(w, cx);
+        })?;
+        Ok(())
+    };
+    submit(cx, "错误密码123")?;
+    wait_auth(handle, cx).await?;
+    handle.update(cx, |g, _, cx| {
+        assert!(g.desktop.is_none() && g.error.is_some());
+        assert!(g.password.read(cx).content.is_empty());
+        g.register = false;
+    })?;
+    submit(cx, "local_fixture")?;
+    wait_auth(handle, cx).await?;
+    let app = handle.update(cx, |g, _, _| {
+        g.desktop
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("login failed: {:?}", g.error))
+    })??;
     let start = std::time::Instant::now();
-    while handle.update(cx, |a, _, _| a.loading)? {
+    while handle.update(cx, |_, _, cx| app.read(cx).loading)? {
         anyhow::ensure!(start.elapsed().as_secs() < 42, "catalog timed out");
         cx.background_executor()
             .timer(std::time::Duration::from_millis(100))
             .await;
     }
-    handle.update(cx, |a, _, _| -> anyhow::Result<()> {
+    handle.update(cx, |_, _, cx| -> anyhow::Result<()> {
+        let a = app.read(cx);
         anyhow::ensure!(
-            a.page == Page::Library && a.portal.is_some(),
+            a.page == Page::Library && a.name() == "社区玩家",
             "startup failed"
         );
         let data = &a.catalog;
@@ -642,7 +694,7 @@ pub async fn capture(
                     .games
                     .iter()
                     .all(|g| g.cover_url.is_none() || data.covers.contains_key(&g.slug)),
-            "catalog load failed, refusing incomplete capture"
+            "incomplete catalog"
         );
         Ok(())
     })??;
@@ -660,44 +712,92 @@ pub async fn capture(
         if name == "narrow" {
             size_capture(handle, cx, 980, 640)?;
         }
-        handle.update(cx, |a, _, cx| {
-            a.page = p;
-            a.prefs.light = light;
-            cx.notify();
+        handle.update(cx, |_, _, cx| {
+            app.update(cx, |a, cx| {
+                a.page = p;
+                a.prefs.light = light;
+                cx.notify();
+            })
         })?;
-        let image = cx.update_window(handle.into(), |_, w, cx| {
-            w.refresh();
-            w.draw(cx).clear(cx);
-            w.render_to_image()
-        })??;
-        anyhow::ensure!(
-            image.width() >= 900 && image.height() >= 600,
-            "invalid render size"
-        );
-        image.save(format!("target/capture/{name}.png"))?;
+        save(cx, name)?;
     }
-    let room = handle.update(cx, |a, _, _| a.room.clone())?;
+    let room = handle.update(cx, |_, _, cx| app.read(cx).room.clone())?;
     room.host(false).await?;
-    handle.update(cx, |a, w, cx| -> anyhow::Result<()> {
-        a.go(Action::Leave, w, cx);
+    handle.update(cx, |gate, w, cx| {
+        // Overlap a valid check and sign-out. The old response must be ignored.
+        gate.poll(w, cx, true);
+        app.update(cx, |a, cx| -> anyhow::Result<()> {
+            a.go(Action::Leave, w, cx);
+            anyhow::ensure!(room.stop.is_cancelled() && !a.room.hosting());
+            a.mcp = Some(crate::mcp::Link::open(0, a.shared())?);
+            a.go(Action::Logout, w, cx);
+            Ok(())
+        })
+    })??;
+    handle.update(cx, |g, _, cx| -> anyhow::Result<()> {
+        let a = app.read(cx);
         anyhow::ensure!(
-            room.stop.is_cancelled() && !a.room.hosting(),
-            "room still active"
+            g.desktop.is_none()
+                && a.stop.is_cancelled()
+                && a.room.stop.is_cancelled()
+                && a.mcp.is_none()
         );
-        let portal = a.portal.as_ref().expect("startup verified WebView2");
-        portal.bounds(w, Desktop::left(w), Desktop::TOP)?;
         anyhow::ensure!(
-            portal.session()?.is_empty(),
-            "expected isolated empty profile"
+            a.portal.session()?.is_empty(),
+            "cookie persisted after sign out"
         );
+        Ok(())
+    })??;
+    cx.background_executor()
+        .timer(std::time::Duration::from_millis(200))
+        .await;
+    handle.update(cx, |g, _, _| {
+        assert!(g.desktop.is_none());
+        g.register = true;
+    })?;
+    submit(cx, "local_fixture")?;
+    wait_auth(handle, cx).await?;
+    let (accounts, session, second) = handle.update(cx, |g, _, _| -> anyhow::Result<_> {
+        let second = g
+            .desktop
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("registration failed"))?;
+        Ok((
+            g.capture_accounts(),
+            g.portal.as_ref().unwrap().session()?,
+            second,
+        ))
+    })??;
+    // Revoke only on the local server. The WebView still has the old cookie.
+    accounts.logout(&session).await?;
+    handle.update(cx, |gate, w, cx| gate.poll(w, cx, true))?;
+    wait_auth(handle, cx).await?;
+    handle.update(cx, |gate, _, cx| -> anyhow::Result<()> {
+        anyhow::ensure!(gate.desktop.is_none() && second.read(cx).stop.is_cancelled());
+        anyhow::ensure!(gate.portal.as_ref().unwrap().session()?.is_empty());
         Ok(())
     })??;
     Ok(())
 }
 
 #[cfg(feature = "capture")]
+async fn wait_auth(
+    handle: gpui::WindowHandle<crate::auth::Gate>,
+    cx: &mut gpui::AsyncApp,
+) -> anyhow::Result<()> {
+    let start = std::time::Instant::now();
+    while handle.update(cx, |g, _, _| g.busy)? {
+        anyhow::ensure!(start.elapsed().as_secs() < 6, "login timed out");
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(25))
+            .await;
+    }
+    Ok(())
+}
+
+#[cfg(feature = "capture")]
 pub fn size_capture(
-    handle: gpui::WindowHandle<Desktop>,
+    handle: gpui::WindowHandle<crate::auth::Gate>,
     cx: &mut gpui::AsyncApp,
     width: i32,
     height: i32,

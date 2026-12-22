@@ -154,7 +154,7 @@ impl Desktop {
             )
             .when(w.viewport_size().width > px(1080.), |r| r.child(people))
     }
-    fn settings(&self, w: &Window, cx: &Cx) -> Div {
+    fn settings(&self, _w: &Window, cx: &Cx) -> Div {
         let t = self.theme();
         let directory = self
             .prefs
@@ -168,28 +168,11 @@ impl Desktop {
             .child(
                 t.setting(
                     "Games Hub",
-                    self.account
-                        .as_ref()
-                        .map(|a| a.display_name.clone())
-                        .unwrap_or_else(|| "支持已有账号、GitHub 登录与注册".into()),
+                    self.account.display_name.clone(),
                     row()
                         .gap_2()
-                        .when(self.account.is_none(), |r| {
-                            r.child(t.button(
-                                "GitHub 登录 / 注册",
-                                Action::Web("/api/auth/github/start".into()),
-                                cx,
-                            ))
-                        })
-                        .child(primary(
-                            if self.account.is_some() {
-                                "账户管理"
-                            } else {
-                                "登录 / 注册"
-                            },
-                            Action::Web("/settings".into()),
-                            cx,
-                        )),
+                        .child(t.button("退出登录", Action::Logout, cx))
+                        .child(primary("账户管理", Action::Web("/settings".into()), cx)),
                 ),
             )
             .child(t.setting(
@@ -205,17 +188,6 @@ impl Desktop {
                     cx,
                 ),
             ))
-            .child(
-                t.setting(
-                    "访客昵称",
-                    self.prefs.nickname.clone(),
-                    row()
-                        .w(px(280.))
-                        .gap_2()
-                        .child(t.input(&self.field, w, cx))
-                        .child(t.button("保存", Action::SaveName, cx)),
-                ),
-            )
             .child(section("游戏与语音"))
             .child(t.setting(
                 "下载目录",
@@ -508,7 +480,7 @@ impl Desktop {
                     ))
                     .child(t.button("作品与反馈看板", Action::Web("/dashboard".into()), cx)),
             );
-        if self.account.as_ref().is_some_and(|u| u.is_admin) {
+        if self.account.is_admin {
             body = body.child(section("站点管理")).child(row().child(t.button(
                 "用户权限与 GitHub 设置",
                 Action::Web("/admin".into()),
@@ -597,15 +569,7 @@ impl Desktop {
                                     ),
                                 ),
                         );
-                    if self.account.is_none() {
-                        form = form.child(row().child(primary(
-                            "请先登录",
-                            Action::Web("/settings".into()),
-                            cx,
-                        )));
-                    } else {
-                        form = form.child(row().child(primary("提交 Bug", Action::Submit, cx)));
-                    }
+                    form = form.child(row().child(primary("提交 Bug", Action::Submit, cx)));
                 } else {
                     form = form
                         .child(t.muted("会附带构建版本与哈希前缀，当前服务器的所有成员可见。"))

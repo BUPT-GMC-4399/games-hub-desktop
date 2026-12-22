@@ -12,7 +12,6 @@ use std::{
 };
 use tempfile::NamedTempFile;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
-use uuid::Uuid;
 
 use crate::room::Server;
 
@@ -127,9 +126,10 @@ impl Installed {
         file.rewind()?;
         Ok(file)
     }
-    pub fn launch(&self) -> Result<Child> {
+    pub fn launch(&self, stop: &tokio_util::sync::CancellationToken) -> Result<Child> {
         let path = self.path.canonicalize()?;
         let _lock = self.verified_file(&path)?;
+        ensure!(!stop.is_cancelled(), "登录已结束");
         let child = Command::new(&path)
             .current_dir(path.parent().context("无法定位游戏目录")?)
             .spawn()?;
@@ -194,7 +194,6 @@ pub async fn receive(
 #[serde(default)]
 pub struct Preferences {
     pub light: bool,
-    pub nickname: String,
     pub games: Vec<Installed>,
     pub stars: BTreeSet<String>,
     pub recent: Vec<String>,
@@ -222,9 +221,6 @@ impl Preferences {
             prefs.servers.iter().all(|s| !s.text.is_empty()),
             "服务器配置缺少文字频道"
         );
-        if prefs.nickname.is_empty() {
-            prefs.nickname = format!("玩家 {}", &Uuid::new_v4().simple().to_string()[..4]);
-        }
         Ok(prefs)
     }
     pub fn save(&self, root: &Path) -> Result<()> {

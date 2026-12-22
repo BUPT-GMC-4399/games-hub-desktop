@@ -1,5 +1,7 @@
 use crate::{
-    Desktop, Event, Filter, Page, hub,
+    Desktop, Event, Filter, Page,
+    auth::AccountAction,
+    hub,
     library::{self, Build, Installed},
     mcp,
     room::{Command, Room},
@@ -39,7 +41,7 @@ pub enum Action {
     Deaf,
     Theme,
     Spatial,
-    SaveName,
+    Logout,
     ChooseDir,
     ToggleLink,
     CopyKey,
@@ -48,6 +50,9 @@ pub enum Action {
 }
 impl Desktop {
     pub fn go(&mut self, a: Action, w: &mut Window, cx: &mut Context<Self>) {
+        if self.stop.is_cancelled() {
+            return;
+        }
         self.notice = None;
         if let Err(e) = self.act(a, w, cx) {
             self.warn(format!("{e:#}"))
@@ -59,10 +64,8 @@ impl Desktop {
     }
     fn page(&mut self, p: Page, w: &Window, cx: &mut Context<Self>) -> Result<()> {
         if self.page == Page::Portal && p != Page::Portal {
-            if let Some(view) = &self.portal {
-                view.close()?;
-            }
-            self.sync_account();
+            self.portal.close()?;
+            cx.emit(AccountAction::Recheck);
             self.refresh();
         }
         if p != self.page {
@@ -87,16 +90,20 @@ impl Desktop {
             .context("请先导入此游戏")
     }
     fn web(&mut self, path: String, w: &Window, cx: &mut Context<Self>) -> Result<()> {
-        if self.portal.is_none() {
-            self.portal = Some(hub::Portal::new(w, &self.root)?);
-        }
-        let portal = self.portal.as_ref().context("WebView2 不可用")?;
+        let portal = &self.portal;
         portal.bounds(w, Self::left(w), Self::TOP)?;
         portal.open(&path)?;
         self.page(Page::Portal, w, cx)
     }
     fn act(&mut self, a: Action, w: &mut Window, cx: &mut Context<Self>) -> Result<()> {
         use Action::*;
+        if self.page == Page::Portal
+            && !matches!(a, Logout)
+            && !self.portal.session().is_ok_and(|s| !s.is_empty())
+        {
+            cx.emit(AccountAction::Recheck);
+            return Ok(());
+        }
         let field = self.field.read(cx).content.trim().to_owned();
         match a {
             Dismiss => {}
@@ -141,9 +148,11 @@ impl Desktop {
                 self.page(Page::Library, w, cx)?;
                 let tx = self.tx.clone();
                 self.note("正在核对游戏文件…");
+                let stop = self.stop.clone();
                 self.job(async move {
                     let id = game.build.hash.clone();
-                    let mut child = tokio::task::spawn_blocking(move || game.launch()).await??;
+                    let mut child =
+                        tokio::task::spawn_blocking(move || game.launch(&stop)).await??;
                     tx.send(Event::Running(id.clone())).await?;
                     let time = Instant::now();
                     let status = tokio::task::spawn_blocking(move || child.wait()).await??;
@@ -280,7 +289,7 @@ impl Desktop {
                         .id;
                     let png = self.png.clone().context("请选择游戏截图")?;
                     let client = self.client.clone();
-                    let session = self.portal.as_ref().context("请先登录")?.session()?;
+                    let session = self.portal.session()?;
                     self.note("正在提交截图与复现步骤…");
                     self.job(async move {
                         hub::feedback(&client, session, id, field, &png).await?;
@@ -400,14 +409,7 @@ impl Desktop {
                 self.room.audio.flat.store(self.prefs.flat_audio, Relaxed);
                 self.save()?;
             }
-            SaveName => {
-                ensure!(library::valid_label(&field, 32), "访客名限 32 字");
-                self.prefs.nickname = field;
-                self.room.send(Command::Nick(self.name()))?;
-                self.save()?;
-                self.reset_field(w, cx);
-                self.note("访客名已更新");
-            }
+            Logout => cx.emit(AccountAction::Logout),
             ChooseDir => {
                 if let Some(folder) = rfd::FileDialog::new().pick_folder() {
                     self.prefs.download_dir = Some(folder);

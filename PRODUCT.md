@@ -20,8 +20,8 @@ Rust · Poem · GPUI
 
 ## Capabilities and Constraints
 
-沿用 GamesHub 账号数据、GitHub 登录注册与后台管理。支持本机 EXE 游戏、点对点下载和联机、空间语音、独立设置、深浅主题与 MCP。
+桌面端要求登录并验证会话。沿用 GamesHub 账号数据、GitHub 登录注册与后台管理。支持本机 EXE 游戏、点对点下载和联机、空间语音、独立设置、深浅主题与 MCP。
 
 ## Brand Commitments
 
-独立图标。沿用 Discord 的频道布局与 Steam 的游戏库管理方式，首屏为游戏库。
+独立图标。沿用 Discord 的频道布局与 Steam 的游戏库管理方式，登录后的首屏为游戏库。

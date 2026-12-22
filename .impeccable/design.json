@@ -590,7 +590,7 @@
       "kind": "input",
       "refersTo": "input",
       "description": "表单输入框聚焦时显示主题色边框。",
-      "html": "<input class=\"ds-input\" type=\"text\" aria-label=\"访客昵称\" placeholder=\"在这里输入\">",
+      "html": "<input class=\"ds-input\" type=\"text\" aria-label=\"UDP 端口\" placeholder=\"在这里输入\">",
       "css": ".ds-input{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;height:36px;padding:0 12px;white-space:nowrap;font:400 14px \"Microsoft YaHei UI\";cursor:text;padding:2px 12px;line-height:30px;background:#2a2e3b;color:#f4f5fb;border:1px solid #373b49;width:100%}.ds-input:hover{background:#2a2e3b}.ds-input:focus-visible{outline:none;border-color:#b5adff}.ds-input:active{border-color:#b5adff}.ds-input:focus{border-color:#b5adff}.ds-input::placeholder{color:#abb2c6}@media(prefers-color-scheme:light){.ds-input{background:#ffffff;color:#1e2131;border:1px solid #ced2e2}.ds-input:hover{background:#ffffff}.ds-input:focus-visible{border-color:#5343c9}.ds-input:active{border-color:#5343c9}.ds-input:focus{border-color:#5343c9}.ds-input::placeholder{color:#525b72}}"
     },
     {
@@ -604,7 +604,7 @@
   ],
   "narrative": {
     "northStar": "游戏库和队友同屏",
-    "overview": "启动后直接进入游戏库。左侧沿用 Discord 的服务器、文字频道和语音频道布局，右侧沿用 Steam 的游戏库管理方式。玩家浏览封面、切换筛选或准备启动游戏时，仍能看到所在服务器和语音状态。\n\n游戏封面提供画面的主色。冷灰底色把服务器、频道和内容区分开，紫色标明当前选择与主要操作。切换深浅主题时，选中游戏的横幅保持深色遮罩和白字。",
+    "overview": "启动时先验证账号，无有效会话时仅显示登录与注册界面。登录后进入游戏库。左侧沿用 Discord 的服务器、文字频道和语音频道布局，右侧沿用 Steam 的游戏库管理方式。玩家浏览封面、切换筛选或准备启动游戏时，仍能看到所在服务器和语音状态。\n\n游戏封面提供画面的主色。冷灰底色把服务器、频道和内容区分开，紫色标明当前选择与主要操作。切换深浅主题时，选中游戏的横幅保持深色遮罩和白字。",
     "keyCharacteristics": [
       "服务器与频道常驻左侧，个人资料和语音开关固定在频道栏底部。",
       "选中的封面与上方横幅对应，启动、收藏和反馈集中在横幅左下方。",

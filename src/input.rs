@@ -40,6 +40,7 @@ pub struct TextInput {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    secret: bool,
 }
 
 impl TextInput {
@@ -152,14 +153,14 @@ impl TextInput {
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.secret && !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
         }
     }
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.selected_range.is_empty() {
+        if !self.secret && !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
             ));
@@ -197,7 +198,15 @@ impl TextInput {
         if position.y > bounds.bottom() {
             return self.content.len();
         }
-        line.closest_index_for_x(position.x - bounds.left())
+        let index = line.closest_index_for_x(position.x - bounds.left());
+        if self.secret {
+            self.content
+                .char_indices()
+                .nth(index / '•'.len_utf8())
+                .map_or(self.content.len(), |(i, _)| i)
+        } else {
+            index
+        }
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
@@ -290,7 +299,11 @@ impl EntityInputHandler for TextInput {
     ) -> Option<String> {
         let range = self.range_from_utf16(&range_utf16);
         actual_range.replace(self.range_to_utf16(&range));
-        Some(self.content[range].to_string())
+        Some(if self.secret {
+            "•".repeat(self.content[range].encode_utf16().count())
+        } else {
+            self.content[range].to_string()
+        })
     }
 
     fn selected_text_range(
@@ -508,8 +521,20 @@ impl Element for TextElement {
     ) -> Self::PrepaintState {
         let input = self.input.read(cx);
         let content = input.content.clone();
-        let selected_range = input.selected_range.clone();
-        let cursor = input.cursor_offset();
+        let display_index = |i| {
+            if input.secret {
+                content[..i].chars().count() * '•'.len_utf8()
+            } else {
+                i
+            }
+        };
+        let selected_range =
+            display_index(input.selected_range.start)..display_index(input.selected_range.end);
+        let cursor = display_index(input.cursor_offset());
+        let marked = input
+            .marked_range
+            .as_ref()
+            .map(|m| display_index(m.start)..display_index(m.end));
         let style = window.text_style();
 
         let (display_text, text_color) = if content.is_empty() {
@@ -523,7 +548,14 @@ impl Element for TextElement {
                 ),
             )
         } else {
-            (content, style.color)
+            (
+                if input.secret {
+                    "•".repeat(content.chars().count()).into()
+                } else {
+                    content
+                },
+                style.color,
+            )
         };
 
         let run = TextRun {
@@ -534,7 +566,7 @@ impl Element for TextElement {
             underline: None,
             strikethrough: None,
         };
-        let runs = if let Some(marked_range) = input.marked_range.as_ref() {
+        let runs = if let Some(marked_range) = marked {
             vec![
                 TextRun {
                     len: marked_range.start,
@@ -717,6 +749,12 @@ pub fn bind(cx: &mut App) {
     ]);
 }
 impl TextInput {
+    pub fn password(cx: &mut Context<Self>) -> Self {
+        Self {
+            secret: true,
+            ..Self::new("输入密码", cx)
+        }
+    }
     pub fn new(placeholder: &'static str, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
@@ -728,6 +766,7 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            secret: false,
         }
     }
 }

@@ -161,7 +161,11 @@ fn main(){std::fs::write("ran.txt","ok").expect("test directory writable");}"#,
         path,
         source: "test".into(),
     };
-    assert!(game.launch()?.wait()?.success());
+    let stop = tokio_util::sync::CancellationToken::new();
+    stop.cancel();
+    assert!(game.launch(&stop).is_err());
+    assert!(!dir.path().join("ran.txt").exists());
+    assert!(game.launch(&Default::default())?.wait()?.success());
     assert_eq!(std::fs::read_to_string(dir.path().join("ran.txt"))?, "ok");
     let mut bytes = std::fs::read(&game.path)?;
     let last = bytes.len() - 1;

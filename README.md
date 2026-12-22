@@ -2,23 +2,27 @@
 
 # Games Hub Desktop
 
-面向小型游戏社区的 Windows 客户端。打开就是游戏库，左侧始终保留服务器、文字频道和语音频道。开发者可以在同一个房间发测试版、约玩家联机，再按构建版本收集 Bug。
+面向小型游戏社区的 Windows 客户端。登录后进入游戏库，左侧始终保留服务器、文字频道和语音频道。开发者可以在同一个房间发测试版、约玩家联机，再按构建版本收集 Bug。
 
 [快速开始](docs/QUICKSTART.md) · [构建与打包](#构建与打包) · [联机步骤](#一起玩) · [开发者接入](#空间语音与-mcp) · [Games Hub 网站](https://games.luty.tech/)
 
 ![深色游戏库，左侧是服务器和频道，右侧为选中的游戏和已同步的封面](docs/screenshots/library.png)
 
-[浅色游戏库](docs/screenshots/light.png) · [文字频道](docs/screenshots/chat.png) · [联机大厅](docs/screenshots/lobby.png) · [创作中心](docs/screenshots/studio.png) · [设置](docs/screenshots/settings.png)
+[登录](docs/screenshots/login.png) · [注册](docs/screenshots/register.png) · [浅色游戏库](docs/screenshots/light.png) · [文字频道](docs/screenshots/chat.png) · [联机大厅](docs/screenshots/lobby.png) · [创作中心](docs/screenshots/studio.png) · [设置](docs/screenshots/settings.png)
 
 ## 第一次使用
 
-在 Windows x64 上解压便携包，运行 `GamesHub.exe`。账号、网页游戏和站点管理页面需要联网并安装 Microsoft Edge WebView2 Runtime。
+在 Windows x64 上解压便携包，运行 `GamesHub.exe`。启动前请确认网络可用，并安装 Microsoft Edge WebView2 Runtime。
+
+**桌面端必须登录。** 使用已有 Games Hub 账号，点击「注册账号」新建账号，或选「使用 GitHub 继续」。客户端会向原站验证会话，成功后才加载游戏库、频道和设置。下次启动时会自动验证已保存的会话。没有有效会话时，本机 EXE、P2P 联机和 MCP 也不可用。
 
 - **玩家** 在游戏库里搜索、收藏或筛选最近玩过的作品。点击封面后用「开始游戏」进入网页游戏，或用「添加游戏」选择本机 EXE。客户端会记录本机游戏时长。
 - **开发者** 在「创作中心」发布 Windows 测试版，或通过「上传网页游戏」进入原站的 HTML / ZIP 上传流程。通过「作品与反馈看板」管理草稿、版本和反馈。
 - **管理员** 登录后可从「创作中心 → 站点管理」进入原站后台，管理用户权限与 GitHub 设置。实际权限由 Games Hub 后端判定。
 
-右上角可用已有 Games Hub 账号登录。在「设置 → 账户与外观」可以使用 GitHub 登录或注册。WebView2 在客户端内打开原站页面。返回游戏库时客户端会同步账号和游戏目录。设置里还可更改访客昵称、下载目录、深浅主题和空间音频。
+通过「设置 → 账户与外观」管理账号或退出登录。频道使用 Games Hub 显示名。客户端每 30 秒向服务端复核会话，退出登录、会话失效或验证失败都会返回登录页并关闭联机、语音和 MCP。网络恢复后可重试验证。已在 Windows 中运行的独立游戏会继续运行。
+
+本机游戏库、设置和自建服务器历史仍保存在当前 Windows 用户的数据目录中，同一 Windows 用户下的不同 Games Hub 账号共用这些本机数据。
 
 ## 一起玩
 
@@ -99,7 +103,7 @@ cargo test --locked
 
 [打包脚本](tools/package.ps1) 生成 `dist/GamesHub.exe`、`dist/GamesHub.exe.sha256` 和 `dist/GamesHub-win-x64.zip`。便携包包含程序、校验文件、快速开始和 GPUI 许可。
 
-测试使用本机独立节点、合成语音帧和无窗口 EXE 样例。可选的 `capture` 功能用于隐藏窗口下的 GPUI 截图，需要访问公开游戏目录和封面。发布包不启用此功能。
+测试使用本机独立节点、合成语音帧和无窗口 EXE 样例。带 `capture` 功能的隐藏窗口测试使用临时 WebView2 配置和本机 Poem 测试账号服务，验证错误密码、登录、注册、退出与服务端撤销会话。截图使用测试账号和原站公开游戏目录。发布包不包含该测试服务。
 
 ## 参考
 

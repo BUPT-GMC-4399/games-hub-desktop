@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod actions;
+mod auth;
 mod hub;
 mod input;
 mod library;
@@ -22,6 +23,7 @@ use room::Room;
 use std::{
     collections::{HashMap, HashSet},
     path::PathBuf,
+    rc::Rc,
     sync::{Arc, atomic::Ordering::Relaxed},
     time::Duration,
 };
@@ -109,7 +111,6 @@ enum Event {
     Catalog(Catalog),
     CatalogError(String),
     TransferError(String),
-    Account(Option<hub::User>),
     Installed(Installed),
     Running(String),
     Ended(String, u64),
@@ -136,8 +137,9 @@ struct Desktop {
     featured: String,
     catalog: Catalog,
     loading: bool,
-    portal: Option<hub::Portal>,
-    account: Option<hub::User>,
+    portal: Rc<hub::Portal>,
+    account: hub::User,
+    stop: tokio_util::sync::CancellationToken,
     client: reqwest::Client,
     logo: Arc<RenderImage>,
     tx: async_channel::Sender<Event>,
@@ -157,30 +159,38 @@ struct Desktop {
 
 impl Drop for Desktop {
     fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+impl Desktop {
+    fn shutdown(&mut self) {
+        if self.stop.is_cancelled() {
+            return;
+        }
+        self.stop.cancel();
+        self.mcp.take();
+        self.mic.take();
         self.room.close();
         if !self.capture {
             let _ = self.save();
         }
     }
-}
-impl Desktop {
     fn new(
-        root: PathBuf,
+        gate: &auth::Gate,
+        account: hub::User,
+        portal: Rc<hub::Portal>,
         prefs: Preferences,
-        client: reqwest::Client,
-        logo: Arc<RenderImage>,
-        capture: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let room = Room::local(prefs.servers[0].clone(), prefs.nickname.clone());
+        let room = Room::local(prefs.servers[0].clone(), account.name());
         room.audio.flat.store(prefs.flat_audio, Relaxed);
         let channel = room.state.read().server.text[0].clone();
         let (tx, rx) = async_channel::unbounded();
         let search = cx.new(|cx| TextInput::new("搜索游戏", cx));
         cx.observe(&search, |_, _, cx| cx.notify()).detach();
         let mut app = Self {
-            root,
+            root: gate.root.clone(),
             prefs,
             room,
             current: 0,
@@ -194,10 +204,11 @@ impl Desktop {
                 covers: HashMap::new(),
             },
             loading: false,
-            portal: None,
-            account: None,
-            client,
-            logo,
+            portal,
+            account,
+            stop: Default::default(),
+            client: gate.client.clone(),
+            logo: gate.logo.clone(),
             search,
             tx,
             composer: cx.new(|cx| TextInput::new("发送消息", cx)),
@@ -210,7 +221,7 @@ impl Desktop {
             running: Default::default(),
             pending: None,
             png: None,
-            capture,
+            capture: gate.capture,
             chat_scroll: ScrollHandle::new(),
             library_scroll: ScrollHandle::new(),
         };
@@ -232,13 +243,6 @@ impl Desktop {
             }
         });
         app.refresh();
-        match hub::Portal::new(window, &app.root) {
-            Ok(p) => {
-                app.portal = Some(p);
-                app.sync_account();
-            }
-            Err(e) => app.warn(e.to_string()),
-        }
         app
     }
     fn save(&mut self) -> Result<()> {
@@ -264,11 +268,14 @@ impl Desktop {
     }
     fn job(&self, fut: impl Future<Output = Result<Event>> + Send + 'static) {
         let tx = self.tx.clone();
+        let stop = self.stop.clone();
         tokio::spawn(async move {
-            let result = fut
-                .await
-                .unwrap_or_else(|e| Event::Failed(format!("{e:#}")));
-            let _ = tx.send(result).await;
+            if let Some(result) = stop.run_until_cancelled(fut).await {
+                let msg = result.unwrap_or_else(|e| Event::Failed(format!("{e:#}")));
+                if let Err(async_channel::SendError(Event::Connected(room))) = tx.send(msg).await {
+                    room.close();
+                }
+            }
         });
     }
     fn warn(&mut self, s: String) {
@@ -294,17 +301,13 @@ impl Desktop {
             });
         }
     }
-    fn sync_account(&mut self) {
-        let Some(portal) = &self.portal else { return };
-        match portal.session() {
-            Ok(session) => {
-                let client = self.client.clone();
-                self.job(async move { Ok(Event::Account(hub::me(&client, session).await?)) });
-            }
-            Err(e) => self.warn(e.to_string()),
-        }
-    }
     fn event(&mut self, msg: Event, w: &mut Window, cx: &mut Context<Self>) {
+        if self.stop.is_cancelled() {
+            if let Event::Connected(r) = msg {
+                r.close();
+            }
+            return;
+        }
         match msg {
             Event::Tick => {
                 let error = self.room.audio.error.lock().take();
@@ -345,13 +348,6 @@ impl Desktop {
                 self.loading = false;
                 if let Some(link) = &self.mcp {
                     link.update(self.shared());
-                }
-            }
-            Event::Account(user) => {
-                self.account = user;
-                let name = self.name();
-                if let Err(e) = self.room.send(room::Command::Nick(name)) {
-                    self.warn(e.to_string());
                 }
             }
             Event::Installed(game) => {
@@ -419,11 +415,7 @@ impl Desktop {
         }
     }
     fn name(&self) -> String {
-        self.account
-            .as_ref()
-            .map(|u| u.display_name.clone())
-            .filter(|s| library::valid_label(s, 32))
-            .unwrap_or_else(|| self.prefs.nickname.clone())
+        self.account.name()
     }
 }
 
@@ -458,10 +450,6 @@ fn main() -> Result<()> {
             .join("GamesHubDesktop")
     };
     std::fs::create_dir_all(&root)?;
-    let mut prefs = Preferences::read(&root)?;
-    if capture {
-        prefs.nickname = "社区玩家".into();
-    }
     gpui_platform::application().run(move |cx: &mut App| {
         input::bind(cx);
         cx.on_window_closed(|cx, _| {
@@ -483,7 +471,7 @@ fn main() -> Result<()> {
                 focus: !capture,
                 ..Default::default()
             },
-            move |w, cx| cx.new(|cx| Desktop::new(root, prefs, client, logo, capture, w, cx)),
+            move |w, cx| cx.new(|cx| auth::Gate::new(root, client, logo, capture, w, cx)),
         );
         cx.spawn(async move |cx| {
             let handle = opened.await.expect("create GPUI desktop");

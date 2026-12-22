@@ -1,11 +1,12 @@
-//! The site owns the sign-in form, OAuth redirect, player sandbox and admin console.
+//! Games Hub owns the accounts, OAuth redirect, player sandbox and admin console.
 //! Only the dedicated WebView2 profile persists the Games Hub session.
 use anyhow::{Context, Result, bail, ensure};
 use gpui::{RenderImage, Window};
 use reqwest::{Client, Url, header::COOKIE, multipart};
 use serde::{Deserialize, Serialize};
-use std::{io::Cursor, path::Path, sync::Arc, time::Duration};
+use std::{cell::Cell, io::Cursor, path::Path, rc::Rc, sync::Arc, time::Duration};
 use uuid::Uuid;
+use wry::cookie::Cookie;
 use wry::{
     Rect, WebContext, WebView, WebViewBuilder,
     dpi::{LogicalPosition, LogicalSize},
@@ -31,8 +32,19 @@ struct Page {
 }
 #[derive(Deserialize, Clone)]
 pub struct User {
+    pub id: Uuid,
+    pub username: String,
     pub display_name: String,
     pub is_admin: bool,
+}
+impl User {
+    pub fn name(&self) -> String {
+        if crate::library::valid_label(&self.display_name, 32) {
+            self.display_name.clone()
+        } else {
+            self.username.clone()
+        }
+    }
 }
 #[derive(Deserialize)]
 struct Me {
@@ -99,19 +111,119 @@ pub async fn cover(http: &Client, url: &str) -> Result<Arc<RenderImage>> {
     }
     tokio::task::spawn_blocking(move || decode(&bytes)).await?
 }
-pub async fn me(http: &Client, session: String) -> Result<Option<User>> {
-    if session.is_empty() {
+pub enum SignIn {
+    Existing(String),
+    Password {
+        username: String,
+        password: String,
+        register: bool,
+    },
+}
+
+pub struct Verified {
+    pub user: User,
+    pub session: String,
+    pub install: Option<Cookie<'static>>,
+}
+
+fn session_cookie(c: &Cookie<'_>) -> bool {
+    c.name() == "gh_session"
+        && c.path() == Some("/api")
+        && c.http_only() == Some(true)
+        && !c.value().is_empty()
+}
+
+fn parse_session(headers: &reqwest::header::HeaderMap) -> Result<Cookie<'static>> {
+    let mut c = headers
+        .get_all(reqwest::header::SET_COOKIE)
+        .iter()
+        .filter_map(|h| Cookie::parse(h.to_str().ok()?.to_owned()).ok())
+        .find(session_cookie)
+        .context("未收到登录会话，请重新登录")?;
+    c.set_domain("games.luty.tech");
+    c.set_secure(true);
+    Ok(c)
+}
+
+#[derive(Clone)]
+pub struct Accounts {
+    http: Client,
+    site: String,
+}
+impl Accounts {
+    pub fn new(http: Client) -> Self {
+        Self {
+            http,
+            site: SITE.into(),
+        }
+    }
+
+    pub async fn verify(&self, request: SignIn) -> Result<Option<Verified>> {
+        authenticate(&self.http, &self.site, request).await
+    }
+
+    pub async fn logout(&self, session: &str) -> Result<()> {
+        if !session.is_empty() {
+            self.http
+                .post(format!("{}/api/auth/logout", self.site))
+                .header(COOKIE, session)
+                .send()
+                .await?
+                .error_for_status()?;
+        }
+        Ok(())
+    }
+}
+
+async fn authenticate(http: &Client, site: &str, request: SignIn) -> Result<Option<Verified>> {
+    let (session, install) = match request {
+        SignIn::Existing(s) if s.is_empty() => return Ok(None),
+        SignIn::Existing(s) => (s, None),
+        SignIn::Password {
+            username,
+            password,
+            register,
+        } => {
+            let endpoint = if register { "register" } else { "login" };
+            let response = http
+                .post(format!("{site}/api/auth/{endpoint}"))
+                .json(&serde_json::json!({"username":username,"password":password}))
+                .send()
+                .await
+                .context("无法连接 Games Hub，请检查网络后重试")?;
+            match response.status().as_u16() {
+                200..=299 => (),
+                400 if register => bail!("请检查用户名格式和密码长度"),
+                401 => bail!("用户名或密码不正确"),
+                409 => bail!("该用户名已被使用，请直接登录或更换用户名"),
+                429 => bail!("请求过于频繁，请稍后重试"),
+                _ => bail!("Games Hub 暂时无法登录，请稍后重试"),
+            }
+            let c = parse_session(response.headers())?;
+            (format!("gh_session={}", c.value()), Some(c))
+        }
+    };
+    // A stored cookie or a successful form submission alone never unlocks the app.
+    let response = http
+        .get(format!("{site}/api/auth/me"))
+        .header(COOKIE, &session)
+        .send()
+        .await
+        .context("无法验证登录状态，请检查网络后重试")?;
+    if matches!(response.status().as_u16(), 401 | 403) {
         return Ok(None);
     }
-    let me: Me = http
-        .get(format!("{SITE}/api/auth/me"))
-        .header(COOKIE, session)
-        .send()
-        .await?
-        .error_for_status()?
+    let me: Me = response
+        .error_for_status()
+        .context("登录验证服务暂不可用")?
         .json()
-        .await?;
-    Ok(me.user)
+        .await
+        .context("无法读取 Games Hub 账号信息")?;
+    Ok(me.user.map(|user| Verified {
+        user,
+        session,
+        install,
+    }))
 }
 
 pub async fn feedback(
@@ -182,22 +294,54 @@ fn allowed(url: &str) -> bool {
                 )
         })
 }
+fn login_navigation(url: &str) -> bool {
+    url == "about:blank"
+        || Url::parse(url).is_ok_and(|u| {
+            allowed(url)
+                && (matches!(u.host_str(), Some("github.com" | "www.github.com"))
+                    || matches!(
+                        u.path(),
+                        "/api/auth/github/start" | "/api/auth/github/callback"
+                    ))
+        })
+}
+
 pub struct Portal {
+    unlocked: Rc<Cell<bool>>,
+    pub oauth_failed: Rc<Cell<bool>>,
     view: WebView,
     _context: WebContext,
 }
 impl Portal {
     pub fn new(window: &Window, root: &Path) -> Result<Self> {
         let mut context = WebContext::new(Some(root.join("WebProfile")));
+        let unlocked = Rc::new(Cell::new(false));
+        let oauth_failed = Rc::new(Cell::new(false));
+        let access = unlocked.clone();
+        let failed = oauth_failed.clone();
         let view = WebViewBuilder::new_with_web_context(&mut context)
+            .with_devtools(false)
             .with_visible(false)
             .with_focused(false)
-            .with_navigation_handler(|url| allowed(&url))
+            .with_navigation_handler(move |url| {
+                if access.get() {
+                    return allowed(&url);
+                }
+                if url.starts_with(SITE)
+                    && Url::parse(&url)
+                        .is_ok_and(|u| u.query_pairs().any(|(key, _)| key == "auth_error"))
+                {
+                    failed.set(true);
+                }
+                login_navigation(&url)
+            })
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .with_url("about:blank")
             .build_as_child(window)
             .context("请检查 Microsoft Edge WebView2 Runtime")?;
         Ok(Self {
+            unlocked,
+            oauth_failed,
             view,
             _context: context,
         })
@@ -214,7 +358,27 @@ impl Portal {
         })?;
         Ok(())
     }
+    pub fn unlock(&self, allow: bool) {
+        self.unlocked.set(allow);
+    }
+    pub fn install(&self, value: &Cookie<'_>) -> Result<()> {
+        self.view.set_cookie(value)?;
+        Ok(())
+    }
+    pub fn forget(&self) -> Result<()> {
+        for cookie in self.view.cookies_for_url(&format!("{SITE}/api/auth/me"))? {
+            if cookie.name() == "gh_session" {
+                self.view.delete_cookie(&cookie)?;
+            }
+        }
+        ensure!(self.session()?.is_empty(), "无法清除本机登录信息，请重试");
+        Ok(())
+    }
     pub fn open(&self, path: &str) -> Result<()> {
+        ensure!(
+            self.unlocked.get() || path == "/api/auth/github/start",
+            "请先登录"
+        );
         ensure!(path.starts_with('/'), "无效页面");
         self.view.load_url(&format!("{SITE}{path}"))?;
         self.view.set_visible(true)?;
@@ -229,19 +393,161 @@ impl Portal {
         let cookies = self.view.cookies_for_url(&format!("{SITE}/api/auth/me"))?;
         Ok(cookies
             .iter()
-            .find(|c| {
-                c.name() == "gh_session" && c.path() == Some("/api") && c.http_only() == Some(true)
-            })
+            .find(|c| session_cookie(c))
             .map(|c| format!("gh_session={}", c.value()))
             .unwrap_or_default())
     }
 }
 
+// Only compiled into tests and the hidden, temporary screenshot profile.
+#[cfg(any(test, feature = "capture"))]
+pub fn local_accounts() -> Result<Accounts> {
+    use poem::{EndpointExt, web::Data};
+    use poem::{
+        Request, Response, Route, Server, get, handler, http::StatusCode, listener::TcpAcceptor,
+        post, web::Json,
+    };
+    use serde_json::{Value, json};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    type Active = Arc<AtomicBool>;
+    #[handler]
+    fn sign_in(Json(body): Json<Value>, active: Data<&Active>) -> Response {
+        if body["username"] != "test_user" || body["password"] != "local_fixture" {
+            return Response::builder()
+                .status(StatusCode::UNAUTHORIZED)
+                .finish();
+        }
+        active.store(true, Ordering::Release);
+        Response::builder()
+            .header(
+                "Set-Cookie",
+                "gh_session=fixture; HttpOnly; SameSite=Lax; Secure; Path=/api; Max-Age=3600",
+            )
+            .finish()
+    }
+    #[handler]
+    fn who_am_i(request: &Request, active: Data<&Active>) -> Json<Value> {
+        let user = if request.header("cookie") == Some("gh_session=fixture")
+            && active.load(Ordering::Acquire)
+        {
+            json!({"id":"00000000-0000-4000-8000-000000000001","username":"test_user","display_name":"社区玩家","is_admin":false})
+        } else {
+            Value::Null
+        };
+        Json(json!({"user":user}))
+    }
+    #[handler]
+    fn sign_out(request: &Request, active: Data<&Active>) -> StatusCode {
+        if request.header("cookie") == Some("gh_session=fixture") {
+            active.store(false, Ordering::Release);
+        }
+        StatusCode::NO_CONTENT
+    }
+    let routes = Route::new()
+        .at("/api/auth/login", post(sign_in))
+        .at("/api/auth/register", post(sign_in))
+        .at("/api/auth/me", get(who_am_i))
+        .at("/api/auth/logout", post(sign_out))
+        .data(Arc::new(AtomicBool::new(false)));
+    let socket = std::net::TcpListener::bind("127.0.0.1:0")?;
+    socket.set_nonblocking(true)?;
+    let site = format!("http://{}", socket.local_addr()?);
+    tokio::spawn(Server::new_with_acceptor(TcpAcceptor::from_std(socket)?).run(routes));
+    let http = Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(4))
+        .build()?;
+    Ok(Accounts { http, site })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn password_and_registration_need_a_verified_session() -> Result<()> {
+        let api = local_accounts()?;
+        for register in [true, false] {
+            let request = |password: &str| SignIn::Password {
+                register,
+                username: "test_user".into(),
+                password: password.into(),
+            };
+            assert!(api.verify(request("bad_password")).await.is_err());
+            let proof = api
+                .verify(request("local_fixture"))
+                .await?
+                .expect("authenticated");
+            assert_eq!(proof.user.name(), "社区玩家");
+            let c = proof.install.expect("browser cookie");
+            assert!(session_cookie(&c));
+            assert_eq!(c.domain(), Some("games.luty.tech"));
+            assert_eq!(c.secure(), Some(true));
+            let resumed = api
+                .verify(SignIn::Existing(proof.session.clone()))
+                .await?
+                .expect("resume");
+            assert_eq!(resumed.user.id, proof.user.id);
+            assert!(resumed.install.is_none());
+            api.logout(&proof.session).await?;
+            assert!(api.verify(SignIn::Existing(proof.session)).await?.is_none());
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn missing_and_expired_sessions_stay_locked() -> Result<()> {
+        let api = local_accounts()?;
+        for s in ["", "gh_session=expired"] {
+            assert!(api.verify(SignIn::Existing(s.into())).await?.is_none());
+        }
+        let mut headers = reqwest::header::HeaderMap::new();
+        for h in [
+            "gh_session=test; Path=/api",
+            "gh_session=test; HttpOnly; Path=/",
+            "other=test; HttpOnly; Path=/api",
+        ] {
+            headers.insert(reqwest::header::SET_COOKIE, h.parse()?);
+            assert!(parse_session(&headers).is_err());
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unavailable_server_cannot_restore_a_saved_session() -> Result<()> {
+        let socket = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let site = format!("http://{}", socket.local_addr()?);
+        drop(socket);
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(3))
+            .build()?;
+        assert!(
+            authenticate(
+                &client,
+                &site,
+                SignIn::Existing("gh_session=fixture".into())
+            )
+            .await
+            .is_err()
+        );
+        Ok(())
+    }
+
     #[test]
     fn restrict_web_navigation() {
+        assert!(!login_navigation("https://games.luty.tech/"));
+        assert!(!login_navigation("https://games.luty.tech/play/demo"));
+        assert!(!login_navigation("https://games.luty.tech/admin"));
+        assert!(login_navigation(
+            "https://games.luty.tech/api/auth/github/start"
+        ));
+        assert!(login_navigation(
+            "https://games.luty.tech/api/auth/github/callback?code=sample"
+        ));
+        assert!(login_navigation("https://github.com/login/oauth/authorize"));
+        assert!(!login_navigation(
+            "https://example.com/api/auth/github/callback"
+        ));
         assert!(allowed("https://github.com/login/oauth/authorize"));
         assert!(!allowed("https://github.com@malicious.example/"));
         assert!(!allowed("http://games.luty.tech/"));
